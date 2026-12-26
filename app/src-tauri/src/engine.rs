@@ -21,9 +21,7 @@ use std::os::windows::process::CommandExt;
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-pub const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "bmp", "tif", "tiff", "webp", "gif"];
-
-/// The shapes `local_ocr read|translate --jsonl` write (see local_ocr/__main__.py). Only used to validate a line; the
+/// The shapes `local_ocr read|translate --jsonl` write (see local_ocr/cli.py). Only used to validate a line; the
 /// line itself is forwarded as JSON.
 #[derive(Debug, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -169,135 +167,6 @@ pub fn check_args(s: &Settings) -> Vec<String> {
     }
     a.extend(setting_args(s));
     a
-}
-
-#[cfg(windows)]
-#[link(name = "kernel32")]
-extern "system" {
-    fn GetDriveTypeW(root: *const u16) -> u32;
-}
-
-fn remote_drive(p: &Path) -> bool {
-    #[cfg(windows)]
-    {
-        use std::path::Component;
-        if let Some(Component::Prefix(pre)) = p.components().next() {
-            use std::path::Prefix;
-            let letter = match pre.kind() {
-                Prefix::Disk(l) | Prefix::VerbatimDisk(l) => l,
-                _ => return false,
-            };
-            let root: Vec<u16> = format!("{}:\\", letter as char).encode_utf16().chain(Some(0)).collect();
-            return unsafe { GetDriveTypeW(root.as_ptr()) } == 4; // DRIVE_REMOTE
-        }
-    }
-    let _ = p;
-    false
-}
-
-fn unc(p: &Path) -> bool {
-    use std::path::{Component, Prefix};
-    matches!(p.components().next(), Some(Component::Prefix(pre)) if matches!(pre.kind(), Prefix::UNC(..) | Prefix::VerbatimUNC(..)))
-        || {
-            let t = p.to_string_lossy();
-            t.starts_with("//")
-                || (t.starts_with("\\\\") && !t.starts_with("\\\\?\\"))
-                || t.to_uppercase().starts_with("\\\\?\\UNC\\") // Rust's parser only knows the upper-case form
-        }
-}
-
-/// Why touching this path would talk to another computer (UNC share, mapped network drive, or a local link that
-/// resolves to one), else None. The written path is checked first without opening it, as the engine does.
-pub fn network_reason(path: &str) -> Option<String> {
-    let p = Path::new(path);
-    if unc(p) {
-        return Some(format!("네트워크 공유 경로라 쓰지 않는다: {path}"));
-    }
-    if remote_drive(p) {
-        return Some(format!("네트워크 드라이브라 쓰지 않는다: {path}"));
-    }
-    if links_to_network(p, 0) {
-        return Some(format!("네트워크 위치로 이어지는 경로라 쓰지 않는다: {path}"));
-    }
-    None
-}
-
-/// Follow symbolic links and junctions by reading where they point, from the drive root down, so a link to a share is
-/// recognised without opening the share (canonicalize would open it).
-fn links_to_network(p: &Path, depth: u32) -> bool {
-    if unc(p) || remote_drive(p) || depth > 32 {
-        return true;
-    }
-    let mut cur = PathBuf::new();
-    let mut parts = p.components();
-    while let Some(c) = parts.next() {
-        let parent = cur.clone();
-        cur.push(c);
-        let Ok(md) = std::fs::symlink_metadata(&cur) else { continue };
-        if md.file_type().is_symlink() {
-            // join() keeps an absolute target as it is and resolves a relative one against the link's folder
-            return match std::fs::read_link(&cur) {
-                Ok(target) => links_to_network(&parent.join(target).join(parts.as_path()), depth + 1),
-                Err(_) => true,
-            };
-        }
-    }
-    false
-}
-
-/// Dropped/picked paths -> image files (a folder gives the images directly inside it, sorted by name, as the engine
-/// does) and the paths skipped with a reason.
-pub fn expand_paths(paths: &[String]) -> (Vec<String>, Vec<(String, String)>) {
-    fn is_image(p: &Path) -> bool {
-        p.extension().and_then(|e| e.to_str()).map(|e| IMAGE_EXTS.contains(&e.to_lowercase().as_str())).unwrap_or(false)
-    }
-    let (mut files, mut skipped, mut seen) = (vec![], vec![], std::collections::HashSet::new());
-    for p in paths {
-        if let Some(why) = network_reason(p) {
-            skipped.push((p.clone(), why));
-            continue;
-        }
-        // full path without '.' and '..', as the engine compares them (one row per image)
-        let path = &std::path::absolute(p).unwrap_or_else(|_| PathBuf::from(p));
-        let cands: Vec<PathBuf> = if path.is_dir() {
-            match std::fs::read_dir(path) {
-                Ok(rd) => {
-                    let mut v: Vec<PathBuf> = rd.filter_map(|e| e.ok()).map(|e| e.path()).filter(|q| is_image(q)).collect();
-                    v.retain(|q| match network_reason(&q.to_string_lossy()) {
-                        Some(why) => {
-                            skipped.push((q.to_string_lossy().to_string(), why));
-                            false
-                        }
-                        None => q.is_file(),
-                    });
-                    v.sort_by_key(|q| q.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default());
-                    if v.is_empty() {
-                        skipped.push((p.clone(), "폴더 바로 안에 이미지가 없다(하위 폴더는 보지 않는다)".into()));
-                    }
-                    v
-                }
-                Err(e) => {
-                    skipped.push((p.clone(), format!("폴더를 읽을 수 없다 ({e})")));
-                    continue;
-                }
-            }
-        } else if !path.is_file() {
-            skipped.push((p.clone(), "파일이 없다".into()));
-            continue;
-        } else if !is_image(path) {
-            skipped.push((p.clone(), "이미지 파일이 아니다".into()));
-            continue;
-        } else {
-            vec![path.to_path_buf()]
-        };
-        for c in cands {
-            let s = c.to_string_lossy().to_string();
-            if seen.insert(s.to_lowercase()) {
-                files.push(s);
-            }
-        }
-    }
-    (files, skipped)
 }
 
 #[derive(Debug, Clone, serde::Serialize, PartialEq)]
@@ -535,49 +404,6 @@ mod tests {
     }
 
     #[test]
-    fn refuses_network_paths_before_touching_them() {
-        for p in ["\\\\server\\share\\a.png", "\\\\?\\UNC\\server\\share\\a.png", "\\\\?\\unc\\server\\share\\a.png", "//server/share/a.png"] {
-            assert!(network_reason(p).is_some(), "{p}");
-        }
-        let local = std::env::temp_dir().to_string_lossy().to_string();
-        assert!(network_reason(&local).is_none());
-        let (files, skipped) = expand_paths(&["\\\\server\\share\\폴더".to_string()]);
-        assert!(files.is_empty() && skipped[0].1.contains("네트워크"));
-    }
-
-    /// Needs the right to create symbolic links (developer mode or admin); reports and returns when it is missing.
-    #[test]
-    fn a_link_to_a_share_is_refused_without_opening_it() {
-        let d = std::env::temp_dir().join(format!("locr-link-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
-        // 192.0.2.1 is a documentation address: opening it would hang for seconds
-        let made = std::os::windows::fs::symlink_file(r"\\192.0.2.1\share\a.png", d.join("a.png"));
-        if let Err(e) = made {
-            eprintln!("skipped: cannot create symbolic links here ({e})");
-            let _ = std::fs::remove_dir_all(&d);
-            return;
-        }
-        std::fs::write(d.join("b.png"), b"x").unwrap();
-        let t0 = Instant::now();
-        let (files, skipped) = expand_paths(&[d.to_string_lossy().to_string()]);
-        assert!(t0.elapsed() < Duration::from_secs(1), "{:?}", t0.elapsed());
-        assert_eq!(files.len(), 1);
-        assert!(skipped.len() == 1 && skipped[0].1.contains("네트워크"));
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn same_file_written_differently_is_one_row() {
-        let d = std::env::temp_dir().join(format!("locr-dup-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
-        std::fs::write(d.join("a.png"), b"x").unwrap();
-        let base = d.to_string_lossy().to_string();
-        let (files, _) = expand_paths(&[format!("{base}\\a.png"), format!("{base}\\.\\a.png"), format!("{base}\\x\\..\\a.png")]);
-        assert_eq!(files, [format!("{base}\\a.png")]);
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
     fn failed_unload_keeps_the_model_names() {
         let mut c = Command::new("powershell");
         c.args(["-NoProfile", "-Command", r#"'{"unloaded":[],"failed":["m:7b"],"error":""}'; exit 1"#]);
@@ -603,29 +429,6 @@ mod tests {
         let bundled = resolve_engine(Some(&res), &repo).unwrap();
         assert!(bundled.program.ends_with("engine/local-ocr-engine.exe") && bundled.prefix.is_empty());
         assert!(resolve_engine(None, &tmp.join("nothing")).is_err());
-        let _ = std::fs::remove_dir_all(&tmp);
-    }
-
-    #[test]
-    fn expands_folders_like_the_engine() {
-        let tmp = std::env::temp_dir().join(format!("locr-expand-{}", std::process::id()));
-        let d = tmp.join("한글 폴더");
-        std::fs::create_dir_all(d.join("하위")).unwrap();
-        for n in ["나.PNG", "가.jpg", "메모.txt"] {
-            std::fs::write(d.join(n), b"x").unwrap();
-        }
-        std::fs::write(d.join("하위").join("다.png"), b"x").unwrap();
-        let one = d.join("가.jpg").to_string_lossy().to_string();
-        let (files, skipped) = expand_paths(&[
-            d.to_string_lossy().to_string(),
-            one.clone(),
-            d.join("메모.txt").to_string_lossy().to_string(),
-            d.join("없음.png").to_string_lossy().to_string(),
-            d.join("하위").join("없는 폴더").to_string_lossy().to_string(),
-        ]);
-        let names: Vec<String> = files.iter().map(|f| Path::new(f).file_name().unwrap().to_string_lossy().to_string()).collect();
-        assert_eq!(names, ["가.jpg", "나.PNG"]); // sorted, sub-folder not searched, duplicate dropped
-        assert_eq!(skipped.len(), 3);
         let _ = std::fs::remove_dir_all(&tmp);
     }
 

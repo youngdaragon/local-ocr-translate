@@ -51,7 +51,7 @@
 
 ## 실행 파일 만들기
 
-- `build_tauri.bat`: 새 창의 설치 파일을 `app\src-tauri\target\release\bundle\nsis\` 에 만듭니다.
-- `build_exe.bat`: 이전 창을 `dist\LocalOCR.exe` 하나로 묶습니다.
+- `scripts\build_tauri.bat`: 새 창의 설치 파일을 `app\src-tauri\target\release\bundle\nsis\` 에 만듭니다.
+- `scripts\build_exe.bat`: 이전 창을 `dist\LocalOCR.exe` 하나로 묶습니다.
 
 모델은 묶지 않습니다. 만든 파일을 다른 사람에게 나눠 줄 때는 [함께 묶이는 라이브러리의 라이선스](design.md#모델과-라이브러리의-라이선스)를 확인하세요.

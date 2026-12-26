@@ -30,7 +30,7 @@
    ```
 
    차례로 세로 글 읽기, 가로 글 읽기, 번역 기본(19GB), 번역 "빠르게"용입니다.
-3. `build_tauri.bat` 을 실행해 설치 파일을 만들고 설치합니다. 설치하지 않고 바로 열려면 `run_tauri.bat` 을 씁니다. 처음에는 필요한 패키지를 받습니다.
+3. `scripts\build_tauri.bat` 을 실행해 설치 파일을 만들고 설치합니다. 설치하지 않고 바로 열려면 `run_tauri.bat` 을 씁니다. 처음에는 필요한 패키지를 받습니다.
 4. (선택) 모델이 같은 말을 반복할 때 대신 읽을 [PP-OCRv5 모델](docs/usage.md#pp-ocrv5-모델-선택)을 받습니다.
 
 ## 사용
@@ -58,6 +58,13 @@ Rust 와 Node.js 없이 쓰려면 `setup_venv.bat` 을 한 번 실행한 뒤 명
 
 ## 개발
 
+| 위치 | 내용 |
+|---|---|
+| `local_ocr/` | 읽기·번역 엔진과 명령줄(Python). 시작점은 `python -m local_ocr` |
+| `app/` | 창(Tauri): 화면은 `src/`, 엔진 실행은 `src-tauri/`. 개발 실행은 `run_tauri.bat` |
+| `scripts/` | 설치 파일과 실행 파일 빌드 |
+| `tests/`, `testdata/` | 엔진 시험과 시험 자료 |
+
 ```
 .venv\Scripts\pip install -r requirements-dev.txt
 .venv\Scripts\python -m pytest -q
@@ -65,7 +72,7 @@ cd app && npm ci && npm test && npm run build
 cd src-tauri && cargo test
 ```
 
-시험에는 모델이 필요 없습니다. 코드 구조와 설계는 [docs/design.md](docs/design.md)에 있습니다.
+시험에는 모델이 필요 없습니다. 파일별 역할은 [코드 구조](docs/design.md#코드)에 있습니다.
 
 ## 라이선스
 

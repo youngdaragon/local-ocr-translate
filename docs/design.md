@@ -45,12 +45,42 @@ Ollama 자체의 통신은 앱이 막지 못합니다. 클라우드 기능을 �
 
 ## 코드
 
-| 위치 | 내용 |
+시작점은 네 곳입니다.
+
+| 실행 | 시작점 |
 |---|---|
-| `local_ocr/` | 엔진과 명령줄: `engine.py` 읽기, `translate.py` 번역, `lang.py` 언어 판별, `ollama.py`·`ppocr.py` 모델 호출, `gui.py` 이전 창 |
-| `app/` | 새 창: `src/` 화면(TypeScript), `src-tauri/` 엔진 실행·중단·미리보기(Rust) |
-| `app.py`, `engine_main.py` | 이전 창과 묶음 엔진의 시작점 |
-| `tests/`, `testdata/` | 단위 시험과 시험 자료 |
+| 명령줄 `python -m local_ocr` | `local_ocr/__main__.py` → `cli.py` |
+| 새 창 `run_tauri.bat`, 설치한 앱 | `app/src-tauri/src/main.rs` → `lib.rs`, 화면은 `app/src/main.ts` |
+| 설치본에 묶인 엔진 `local-ocr-engine.exe` | `scripts/engine_main.py` → `local_ocr/cli.py` |
+| 이전 창 `run.bat`, `LocalOCR.exe` | `scripts/gui_main.py` → `local_ocr/gui.py` |
+
+엔진 `local_ocr/`
+
+| 파일 | 하는 일 |
+|---|---|
+| `cli.py`, `jsonl.py` | 명령줄, 창과 주고받는 JSON 줄 |
+| `settings.py` | 설정값, 기본 모델, 설정에 따라 쓸 모델 |
+| `files.py` | 입력 이미지 찾기, 겹치지 않는 저장 이름, CSV 쓰기, 네트워크 경로 거부 |
+| `check.py` | 시작 전 점검, 점검 화면 내용, 남은 모델 내리기 |
+| `read.py`, `direction.py`, `loop.py` | 읽기 흐름, 글 방향 판별, 반복 루프 판정 |
+| `translate.py`, `translate_text.py`, `lang.py` | 번역 흐름, 글 나누기·요청문·답 검사, 언어 판별 |
+| `ollama.py`, `ppocr.py` | 모델 호출: Ollama, PP-OCRv5(CPU) |
+| `netguard.py` | 이 PC 밖으로의 연결 차단 |
+| `gui.py` | 이전 창 |
+
+새 창 `app/`
+
+| 파일 | 하는 일 |
+|---|---|
+| `src/main.ts` | 단추·입력·엔진 이벤트 연결 |
+| `src/view.ts`, `check-view.ts` | 목록·원문·번역 화면, 점검 화면 |
+| `src/state.ts`, `check.ts` | 화면 없이 시험하는 상태 계산, 점검 항목 |
+| `src/ui.ts`, `prefs.ts`, `dom.ts` | 지금 화면 상태, 저장된 설정, 작은 도우미 |
+| `src-tauri/src/lib.rs` | 창 만들기, 점검 명령, 닫기 처리 |
+| `src-tauri/src/job.rs`, `engine.rs` | 작업 시작·중단, 엔진 프로세스와 명령 인자 |
+| `src-tauri/src/paths.rs` | 경로 확인, 미리보기, 탐색기 열기 |
+
+그 밖에 `scripts/` 는 빌드 스크립트, `tests/` 와 `testdata/` 는 엔진 시험(공용 가짜 모델은 `tests/helpers.py`)입니다.
 
 새 창은 엔진을 자식 프로세스로 띄우고 JSON 을 한 줄씩 주고받습니다(`read --jsonl`, `translate --jsonl`). 표준입력에 `stop` 을 쓰거나 닫으면 중단합니다. 180초 안에 멈추지 않으면 창이 엔진을 끝내고 `unload` 로 모델을 내립니다.
 
@@ -65,9 +95,9 @@ Ollama 자체의 통신은 앱이 막지 못합니다. 클라우드 기능을 �
 | Hy-MT3-30B-A3B | Apache-2.0 |
 | gemma4 | Apache-2.0 |
 
-저장소에는 라이브러리 코드도 들어 있지 않습니다. 다만 빌드한 설치 파일과 실행 파일에는 라이브러리가 함께 묶이므로, 나눠 주려면 각 라이선스 고지를 함께 넣어야 합니다. MPL 코드와 LGPL 라이브러리는 고치지 않았더라도 소스를 제공하고 구할 방법을 알려야 합니다. LGPL 라이브러리는 받는 사람이 고친 판으로 바꿔 쓸 수 있어야 합니다. `build_exe.bat` 은 Qt 까지 파일 하나로 묶으므로, 나눠 주기 전에 이 조건을 맞출 방법부터 정해야 합니다. 특히 볼 것은 다음과 같습니다.
+저장소에는 라이브러리 코드도 들어 있지 않습니다. 다만 빌드한 설치 파일과 실행 파일에는 라이브러리가 함께 묶이므로, 나눠 주려면 각 라이선스 고지를 함께 넣어야 합니다. MPL 코드와 LGPL 라이브러리는 고치지 않았더라도 소스를 제공하고 구할 방법을 알려야 합니다. LGPL 라이브러리는 받는 사람이 고친 판으로 바꿔 쓸 수 있어야 합니다. `scripts\build_exe.bat` 은 Qt 까지 파일 하나로 묶으므로, 나눠 주기 전에 이 조건을 맞출 방법부터 정해야 합니다. 특히 볼 것은 다음과 같습니다.
 
-- LGPL: PySide6(`build_exe.bat` 결과에만), python-bidi, crc32c, OpenCV 에 든 FFmpeg
+- LGPL: PySide6(`scripts\build_exe.bat` 결과에만), python-bidi, crc32c, OpenCV 에 든 FFmpeg
 - MPL-2.0: certifi, tqdm(MPL-2.0 AND MIT), 일부 Rust 크레이트
 - PaddlePaddle(Apache-2.0)에 함께 든 Intel MKL·OpenMP 등의 DLL
 - PyInstaller 는 GPL 이지만, 만들어진 실행 파일에는 적용되지 않는 예외가 있습니다.

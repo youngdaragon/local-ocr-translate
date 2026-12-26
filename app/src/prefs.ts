@@ -1,0 +1,15 @@
+// Settings, kept in this webview's local storage (nothing leaves the PC).
+
+type Prefs = { outDir: string; direction: string; ollamaUrl: string; ppocrDir: string; fallbackLang: string; theme: string;
+  thenTranslate: boolean; translateFast: boolean };
+const PREFS_KEY = "local-ocr-prefs";
+export const prefs: Prefs = {
+  outDir: "", direction: "auto", ollamaUrl: "http://127.0.0.1:11434", ppocrDir: "", fallbackLang: "auto", theme: "",
+  thenTranslate: false, translateFast: false,
+  ...JSON.parse(localStorage.getItem(PREFS_KEY) || "{}"),
+};
+export const savePrefs = () => localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+export const engineSettings = () => ({
+  out_dir: prefs.outDir, direction: prefs.direction, ollama_url: prefs.ollamaUrl, ppocr_dir: prefs.ppocrDir,
+  fallback_lang: prefs.fallbackLang, translate: prefs.thenTranslate, translate_fast: prefs.translateFast,
+});
