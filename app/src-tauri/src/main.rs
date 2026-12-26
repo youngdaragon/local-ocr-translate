@@ -1,0 +1,6 @@
+// no console window in release builds
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+fn main() {
+    local_ocr_app_lib::run()
+}

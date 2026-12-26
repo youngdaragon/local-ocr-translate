@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>로컬 OCR</title>
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <header class="bar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="brand-name">로컬 OCR</span>
+        <span class="brand-note">이 PC 안의 모델만 씁니다</span>
+      </div>
+      <div class="bar-actions">
+        <button id="ready-pill" class="pill" type="button" aria-live="polite">점검 중</button>
+        <button id="theme" class="icon-btn" type="button" aria-label="밝게/어둡게 바꾸기" title="밝게/어둡게"></button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <aside class="rail" aria-label="작업">
+        <section class="panel setup">
+          <div id="drop" class="drop" tabindex="-1">
+            <p class="drop-title">이미지나 폴더를 여기에 끌어다 놓으세요</p>
+            <p class="drop-sub">폴더는 바로 안의 이미지만 읽습니다</p>
+            <div class="drop-buttons">
+              <button id="pick-files" class="btn" type="button">이미지 고르기</button>
+              <button id="pick-folder" class="btn" type="button">폴더 고르기</button>
+            </div>
+          </div>
+
+          <fieldset class="field">
+            <legend>글 방향</legend>
+            <div class="seg" role="radiogroup" id="direction">
+              <label><input type="radio" name="dir" value="auto" checked /><span><b class="glyph g-auto" aria-hidden="true"></b>자동</span></label>
+              <label><input type="radio" name="dir" value="horizontal" /><span><b class="glyph g-h" aria-hidden="true"></b>가로</span></label>
+              <label><input type="radio" name="dir" value="vertical" /><span><b class="glyph g-v" aria-hidden="true"></b>세로</span></label>
+            </div>
+            <p class="hint" id="dir-hint"></p>
+          </fieldset>
+
+          <div class="field">
+            <label class="label" for="out-dir">결과를 저장할 폴더</label>
+            <div class="path-row">
+              <input id="out-dir" class="path" type="text" spellcheck="false" placeholder="폴더를 고르세요" />
+              <button id="pick-out" class="btn small" type="button">고르기</button>
+            </div>
+          </div>
+
+          <fieldset class="field">
+            <legend>한국어로 번역</legend>
+            <label class="check-line"><input id="then-translate" type="checkbox" /> 읽은 뒤 바로 번역</label>
+            <div class="seg two" role="radiogroup" aria-label="번역 속도">
+              <label><input type="radio" name="speed" value="" /><span>언어에 맞게</span></label>
+              <label><input type="radio" name="speed" value="fast" /><span>빠르게</span></label>
+            </div>
+            <p class="hint" id="speed-hint"></p>
+          </fieldset>
+
+          <div class="run-row">
+            <button id="start" class="btn primary" type="button">읽기 시작</button>
+            <button id="stop" class="btn danger" type="button" disabled>중단</button>
+            <button id="translate" class="btn wide" type="button" disabled>읽은 글 번역</button>
+          </div>
+        </section>
+
+        <section class="panel queue" aria-label="이미지 목록">
+          <div class="queue-head">
+            <div class="progress" id="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+            <p class="progress-text" id="progress-text">이미지를 넣으면 여기에 쌓입니다</p>
+            <p class="counts" id="counts"></p>
+          </div>
+          <ol id="list" class="list"></ol>
+          <div class="queue-foot">
+            <button id="clear" class="link" type="button">목록 비우기</button>
+            <button id="open-out" class="link" type="button" disabled>결과 폴더 열기</button>
+          </div>
+        </section>
+      </aside>
+
+      <section class="stage" id="stage">
+        <!-- start screen: readiness -->
+        <div id="check-view" class="check-view">
+          <div class="check-head">
+            <h1>시작 전 점검</h1>
+            <p class="lede" id="check-lede">모델과 Ollama 가 준비됐는지 확인합니다. 이 앱은 아무것도 내려받지 않습니다.</p>
+            <button id="recheck" class="btn small" type="button">다시 점검</button>
+          </div>
+          <ul id="check-list" class="check-list"></ul>
+          <div id="check-problems" class="problems" hidden></div>
+          <section class="settings" aria-labelledby="settings-title">
+            <h2 id="settings-title">점검에 쓰는 설정</h2>
+            <div class="settings-grid">
+            <label class="label" for="ollama-url">Ollama 주소 (이 PC 안 주소만)</label>
+            <input id="ollama-url" class="path" type="text" spellcheck="false" value="http://127.0.0.1:11434" />
+            <label class="label" for="ppocr-dir">PP-OCRv5 모델 폴더 (루프 대체용)</label>
+            <div class="path-row">
+              <input id="ppocr-dir" class="path" type="text" spellcheck="false" placeholder="기본: %USERPROFILE%\.paddlex\official_models" />
+              <button id="pick-ppocr" class="btn small" type="button">고르기</button>
+            </div>
+            <label class="label" for="fallback-lang">루프 대체 언어</label>
+            <select id="fallback-lang" class="path">
+              <option value="auto">자동 (있는 모델로 읽고 고름: 중·일·영, 한국어)</option>
+              <option value="korean">한국어</option>
+              <option value="ch">중국어·일본어·영어</option>
+              <option value="en">영어</option>
+            </select>
+            </div>
+          </section>
+        </div>
+
+        <!-- result: image | text over translation -->
+        <div id="reader" class="reader" hidden>
+          <div class="reader-head">
+            <div>
+              <h2 id="r-name"></h2>
+              <p class="meta" id="r-meta"></p>
+            </div>
+            <div class="reader-actions">
+              <button id="r-reveal" class="btn small" type="button">파일 위치 열기</button>
+              <button id="r-back" class="btn small ghost" type="button">점검 화면</button>
+            </div>
+          </div>
+          <div class="reader-body">
+            <figure class="page"><img id="r-img" alt="" /><figcaption id="r-img-note"></figcaption></figure>
+            <article class="text-pane">
+              <section class="half" aria-labelledby="h-text">
+                <div class="half-head">
+                  <h3 id="h-text">원문</h3>
+                  <select id="r-lang" class="path lang" aria-label="원문 언어"></select>
+                  <button id="r-flow" class="btn small" type="button"></button>
+                  <button id="r-copy" class="btn small" type="button">원문 복사</button>
+                </div>
+                <p class="r-note" id="r-note" hidden></p>
+                <pre id="r-text" class="r-text" tabindex="0"></pre>
+              </section>
+              <section class="half" aria-labelledby="h-tr">
+                <div class="half-head">
+                  <h3 id="h-tr">번역</h3>
+                  <span class="meta" id="t-meta"></span>
+                  <button id="t-run" class="btn small" type="button">이 글 번역</button>
+                  <button id="t-copy" class="btn small" type="button">번역 복사</button>
+                </div>
+                <p class="r-note" id="t-note" hidden></p>
+                <pre id="t-text" class="r-text" tabindex="0"></pre>
+              </section>
+            </article>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <div id="closing" class="closing" hidden><p>쓰던 모델을 내리고 닫는 중입니다…</p></div>
+  </body>
+</html>

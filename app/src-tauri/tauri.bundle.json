@@ -1,0 +1,5 @@
+{
+  "bundle": {
+    "resources": { "../../build/engine/local-ocr-engine/": "engine/" }
+  }
+}

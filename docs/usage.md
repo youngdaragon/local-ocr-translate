@@ -1,0 +1,57 @@
+# 사용법
+
+## PP-OCRv5 모델 (선택)
+
+읽는 모델이 같은 말을 끝없이 반복하면, 그 이미지만 PP-OCRv5(CPU)로 다시 읽습니다. 모델이 없어도 읽기는 됩니다. 이때 반복이 생긴 이미지는 "루프, 대체 불가"로 표시됩니다.
+
+아래 명령은 이 저장소의 `.venv` 를 씁니다. 새 창을 설치 파일로만 깔았다면 저장소를 받아 `setup_venv.bat` 을 먼저 실행하세요. 받은 모델은 설치한 앱도 함께 씁니다.
+
+한 번만 실행하면 `%USERPROFILE%\.paddlex\official_models` 에 받습니다. 이 명령은 인터넷을 씁니다.
+
+```
+.venv\Scripts\python -c "from paddleocr import PaddleOCR; PaddleOCR(text_recognition_model_name='PP-OCRv5_server_rec', use_doc_orientation_classify=False, use_doc_unwarping=False, use_textline_orientation=False)"
+```
+
+한국어 글도 읽는다면 한국어 인식 모델을 더 받습니다.
+
+```
+.venv\Scripts\python -c "from paddleocr import PaddleOCR; PaddleOCR(lang='korean', use_doc_orientation_classify=False, use_doc_unwarping=False, use_textline_orientation=False)"
+```
+
+다른 폴더에 두었으면 창의 "PP-OCRv5 모델 폴더"나 `--ppocr-dir` 로 지정합니다.
+
+## 명령줄
+
+```
+.venv\Scripts\python -m local_ocr read 사진.png 폴더 --out 결과 [--direction auto|horizontal|vertical]
+.venv\Scripts\python -m local_ocr read 폴더 --out 결과 --translate [--translate-fast]
+.venv\Scripts\python -m local_ocr translate 결과\사진.txt --out 결과 [--lang fr]
+.venv\Scripts\python -m local_ocr direction page.png
+.venv\Scripts\python -m local_ocr check
+```
+
+`translate` 는 이미 읽은 글 파일만 번역하고, `direction` 은 글 방향만, `check` 는 Ollama 와 모델이 준비됐는지 봅니다. 번역 모델은 `--translate-model`, `--translate-model-fast` 로 바꿉니다. 영어·일본어·중국어 밖의 언어에 다른 모델을 쓰려면 `--translate-model-other` 를 줍니다. 전체 옵션은 `--help` 로 봅니다.
+
+## 저장되는 파일
+
+| 파일 | 내용 |
+|---|---|
+| `이름.txt` | 읽은 글 |
+| `이름.ko.txt` | 한국어 번역 |
+| `summary.csv` | 이미지마다 방향, 모델, 루프 대체 여부, 처리 시간, 오류, 번역 상태 |
+| `translate_summary.csv` | 번역만 따로 했을 때의 요약 |
+
+같은 이름이 있으면 `이름_1.txt` 처럼 새 이름으로 저장합니다.
+
+## 번역
+
+- 기본은 `Hy-MT3-30B-A3B` 로 모든 언어를 번역합니다. "빠르게"는 `gemma4:latest` 를 쓰며, 빠르지만 뜻이 틀리는 곳이 더 많습니다.
+- 언어는 문자와 흔한 낱말로 가립니다. 틀리면 창이나 `--lang` 으로 직접 고릅니다. 원문이 한국어면 건너뜁니다.
+- 문단마다(긴 문단은 더 나눠) 번역해 제자리에 넣습니다. 빈 답, 잘린 답, 반복된 답은 한 번 더 묻습니다. 그래도 이상하면 그 답 앞에 `[확인 필요: …]` 를 붙이고, 답을 얻지 못한 부분은 `[번역 실패: …]` 와 원문을 남깁니다. 얻은 답이 하나도 없거나 도중에 모델 오류가 나면 `.ko.txt` 를 만들지 않고 요약 파일에 오류로 적습니다. 번역 도중에 중단한 파일도 저장하지 않습니다. 마지막 부분까지 번역한 뒤라면 저장될 수 있습니다.
+
+## 실행 파일 만들기
+
+- `build_tauri.bat`: 새 창의 설치 파일을 `app\src-tauri\target\release\bundle\nsis\` 에 만듭니다.
+- `build_exe.bat`: 이전 창을 `dist\LocalOCR.exe` 하나로 묶습니다.
+
+모델은 묶지 않습니다. 만든 파일을 다른 사람에게 나눠 줄 때는 [함께 묶이는 라이브러리의 라이선스](design.md#모델과-라이브러리의-라이선스)를 확인하세요.

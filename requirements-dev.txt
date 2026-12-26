@@ -1,0 +1,8 @@
+# Tests, scoring and exe build (not needed to run the app). Keep ASCII-only (see requirements.txt).
+-r requirements.txt
+pytest==9.2.0
+pytest-qt==4.5.0
+rapidfuzz==3.14.7
+opencc-python-reimplemented==0.1.7
+psutil==7.2.2
+pyinstaller==6.22.3

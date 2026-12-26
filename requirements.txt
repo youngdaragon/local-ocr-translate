@@ -1,0 +1,11 @@
+# App runtime deps (setup_venv.bat installs these into .venv). Keep this file ASCII-only:
+# pip older than 25.3 (Python 3.11 ships 24.0) reads it with the system code page unless PYTHONUTF8=1.
+# paddle* / opencv-contrib / numpy pins = the versions of the 2026-12-16 PP-OCRv5 measurement
+# (paddlex pins opencv-contrib-python, so opencv-python-headless is not used).
+numpy==2.3.5
+opencv-contrib-python==4.10.0.84
+pillow==13.0.0
+PySide6-Essentials==6.12.1
+paddlepaddle==3.3.1
+paddleocr==3.5.0
+paddlex==3.5.2

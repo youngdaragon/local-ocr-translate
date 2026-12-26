@@ -1,0 +1,30 @@
+[package]
+name = "local-ocr-app"
+version = "0.5.1"
+description = "Local-only OCR window (Tauri); the OCR engine is the Python local_ocr package"
+edition = "2021"
+rust-version = "1.93"
+resolver = "3"
+publish = false
+
+[lib]
+name = "local_ocr_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+tauri-plugin-single-instance = "2"
+image = { version = "0.25", default-features = false, features = ["tiff", "png"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
