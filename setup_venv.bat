@@ -2,7 +2,7 @@
 setlocal
 rem pip older than 25.3 (Python 3.11 ships 24.0) reads requirements*.txt with the system code page (cp949 on Korean Windows) unless UTF-8 mode is on.
 set "PYTHONUTF8=1"
-rem Creates .venv and installs requirements.txt on first use. Called by run.bat and build_exe.bat.
+rem Creates .venv and installs requirements.txt on first use. Called by run.bat, run_tauri.bat and scripts\build_*.bat.
 rem This only installs Python packages. OCR models are NOT downloaded here: see README (install).
 cd /d "%~dp0" || exit /b 1
 if exist ".venv\.ready" if exist ".venv\Scripts\python.exe" if exist ".venv\Scripts\pythonw.exe" exit /b 0
