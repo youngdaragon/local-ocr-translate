@@ -1,4 +1,4 @@
-"""OCR window (PySide6). Reading is done by local_ocr.engine; this file only lists images, holds settings, runs the
+"""OCR window (PySide6). Reading is done by local_ocr.read; this file only lists images, holds settings, runs the
 engine in a worker thread and shows results (image and text side by side)."""
 import json
 import os
@@ -12,10 +12,13 @@ from PySide6.QtWidgets import (
     QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QSplitter, QTreeWidget,
     QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from . import engine, netguard
+from . import check, netguard, read
+from .files import IMAGE_EXTS, expand_inputs
+from .ppocr import default_model_root
+from .settings import EngineError, Settings
 
 APP_NAME = "로컬 OCR"
-FILTER = "이미지 (" + " ".join("*" + e for e in engine.IMAGE_EXTS) + ");;모든 파일 (*)"
+FILTER = "이미지 (" + " ".join("*" + e for e in IMAGE_EXTS) + ");;모든 파일 (*)"
 DIRECTION_LABELS = [("자동 (글 방향 판별)", "auto"), ("가로 (qwen2.5vl:7b)", "horizontal"),
                     ("세로 (PaddleOCR-VL-1.5)", "vertical")]
 LANG_LABELS = [("자동 (있는 모델로 읽고 고름: 중·일·영, 한국어)", "auto"), ("중·일·영 (server_rec)", "ch"), ("한국어", "korean"), ("영어", "en")]
@@ -46,7 +49,7 @@ class Worker(QObject):
     def go(self):
         try:
             self.done.emit(self.fn(self.progress.emit, self.stop_flag.is_set, self.result.emit))
-        except engine.EngineError as e:
+        except EngineError as e:
             self.failed.emit(str(e))
         except Exception as e:  # show unexpected errors in the window too
             self.failed.emit(f"{type(e).__name__}: {e}")
@@ -107,7 +110,7 @@ class MainWindow(QMainWindow):
         form.addRow("출력 폴더", out_row)
         self.url = QLineEdit("http://127.0.0.1:11434")
         form.addRow("Ollama 주소(이 PC만)", self.url)
-        self.ppocr_dir = QLineEdit(engine.default_model_root())
+        self.ppocr_dir = QLineEdit(default_model_root())
         pp_row = QHBoxLayout()
         pp_row.addWidget(self.ppocr_dir)
         b2 = QPushButton("찾기")
@@ -144,7 +147,7 @@ class MainWindow(QMainWindow):
 
     # ---- list
     def add_paths(self, paths):
-        files, skipped = engine.expand_inputs(paths)
+        files, skipped = expand_inputs(paths)
         have = {self.tree.topLevelItem(i).data(COL_FILE, Qt.UserRole) for i in range(self.tree.topLevelItemCount())}
         for f in files:
             if f in have:
@@ -228,9 +231,9 @@ class MainWindow(QMainWindow):
 
     # ---- settings
     def settings(self):
-        return engine.Settings(out_dir=self.out_dir.text().strip(), direction=self.direction.currentData(),
-                               ollama_url=self.url.text().strip(), ppocr_dir=self.ppocr_dir.text().strip(),
-                               fallback_lang=self.lang.currentData())
+        return Settings(out_dir=self.out_dir.text().strip(), direction=self.direction.currentData(),
+                        ollama_url=self.url.text().strip(), ppocr_dir=self.ppocr_dir.text().strip(),
+                        fallback_lang=self.lang.currentData())
 
     def load_settings(self):
         try:
@@ -269,10 +272,10 @@ class MainWindow(QMainWindow):
         vlm, fb = self.vlm, self.fallback
 
         def job(progress, should_stop, on_result):
-            problems = engine.preflight(s, vlm, fb)
+            problems = check.preflight(s, vlm, fb)
             if problems:
                 return {"problems": problems}
-            return engine.run(files, s, vlm=vlm, fallback=fb, progress=progress, should_stop=should_stop, on_result=on_result)
+            return read.run(files, s, vlm=vlm, fallback=fb, progress=progress, should_stop=should_stop, on_result=on_result)
 
         for i in range(self.tree.topLevelItemCount()):
             it = self.tree.topLevelItem(i)

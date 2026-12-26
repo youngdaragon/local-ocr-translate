@@ -22,6 +22,23 @@ def full_name(model: str) -> str:
     return model if ":" in last else model + ":latest"
 
 
+def cloud_name(model):
+    """'x:cloud', 'x-cloud', 'x:7b-cloud', 'x-cloud:latest' style names (Ollama cloud models)."""
+    name, _, tag = full_name(model).rpartition(":")
+    return tag == "cloud" or tag.endswith("-cloud") or name.endswith("-cloud")
+
+
+def by_name(rows):
+    """{full name: row} of the installed models; rows as from model_rows(), or plain names."""
+    rows = [m if isinstance(m, dict) else {"name": m} for m in rows]
+    return {full_name(r.get("name") or r.get("model") or ""): r for r in rows}
+
+
+def is_cloud(model, row):
+    """Remote-backed by its name or by its installed row (None: not installed)."""
+    return bool(row and (row.get("remote_host") or row.get("remote_model"))) or cloud_name(model)
+
+
 class OllamaClient:
     def __init__(self, base_url="http://127.0.0.1:11434", timeout=900):
         self.base = check_model_url(base_url)
