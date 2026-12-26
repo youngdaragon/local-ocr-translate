@@ -5,8 +5,7 @@ import pytest
 from PIL import Image
 from PySide6.QtWidgets import QMessageBox
 
-import test_direction
-from test_engine import LOOP, FakeFallback, FakeVLM
+from helpers import LOOP, FakeFallback, FakeVLM, V, render_horizontal, render_vertical
 
 from local_ocr import gui
 
@@ -24,8 +23,8 @@ def cfg(tmp_path, monkeypatch):
 def folder(tmp_path):
     d = tmp_path / "그림 폴더"
     d.mkdir()
-    Image.fromarray(test_direction.render_vertical()).save(d / "세로.png")
-    Image.fromarray(test_direction.render_horizontal()).save(d / "가로.png")
+    Image.fromarray(render_vertical()).save(d / "세로.png")
+    Image.fromarray(render_horizontal()).save(d / "가로.png")
     return d
 
 
@@ -95,4 +94,4 @@ def test_direction_mode_passed(qtbot, folder, tmp_path):
     w.direction.setCurrentIndex(w.direction.findData("vertical"))
     w.start()
     _wait_done(qtbot, w)
-    assert {m for m, *_ in vlm.calls} == {gui.engine.VERTICAL_MODEL}
+    assert {m for m, *_ in vlm.calls} == {V}

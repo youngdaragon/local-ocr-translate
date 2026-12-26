@@ -2,48 +2,14 @@
 import json
 import subprocess
 import sys
-from pathlib import Path
 
 import numpy as np
 import pytest
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
+
+from helpers import ROOT, font, render_horizontal, render_vertical
 
 from local_ocr.direction import detect_direction, METHODS
-
-ROOT = Path(__file__).resolve().parents[1]
-FONT = ROOT / "testdata" / "fonts" / "ShipporiMincho-Regular.ttf"
-TEXT = "春夏秋冬東西南北山川草木日月星雲風雨雪花鳥魚虫犬猫馬牛羊海空道町村橋"
-
-
-def _font(size):
-    return ImageFont.truetype(str(FONT), size)
-
-
-def render_horizontal(n_lines=6, per_line=14, size=28, gap=0.6):
-    f = _font(size)
-    pitch = int(size * (1 + gap))
-    img = Image.new("L", (per_line * size + 60, n_lines * pitch + 60), 255)
-    d = ImageDraw.Draw(img)
-    k = 0
-    for i in range(n_lines):
-        for j in range(per_line):
-            d.text((30 + j * size, 30 + i * pitch), TEXT[k % len(TEXT)], font=f, fill=0)
-            k += 1
-    return np.array(img)
-
-
-def render_vertical(n_cols=6, per_col=14, size=28, gap=0.6):
-    f = _font(size)
-    pitch = int(size * (1 + gap))
-    img = Image.new("L", (n_cols * pitch + 60, per_col * size + 60), 255)
-    d = ImageDraw.Draw(img)
-    k = 0
-    for i in range(n_cols):
-        x = img.width - 30 - size - i * pitch  # right to left
-        for j in range(per_col):
-            d.text((x, 30 + j * size), TEXT[k % len(TEXT)], font=f, fill=0)
-            k += 1
-    return np.array(img)
 
 
 @pytest.mark.parametrize("method", METHODS)
@@ -75,7 +41,7 @@ def test_blank_page_is_unknown(method):
 @pytest.mark.parametrize("method", METHODS)
 def test_single_glyph_is_unknown(method):
     img = Image.new("L", (300, 300), 255)
-    ImageDraw.Draw(img).text((130, 130), "山", font=_font(40), fill=0)
+    ImageDraw.Draw(img).text((130, 130), "山", font=font(40), fill=0)
     r = detect_direction(np.array(img), method=method)
     assert r["direction"] == "unknown", r
 

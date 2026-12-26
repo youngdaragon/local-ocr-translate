@@ -1,89 +1,20 @@
-"""Engine flow with fake model backends (no Ollama, no PaddleOCR)."""
+"""Reading flow with fake model backends (no Ollama, no PaddleOCR)."""
 import csv
 import os
 
 import pytest
-
-from local_ocr import engine
-from local_ocr.engine import Settings, expand_inputs, preflight, run, unique_path
-
 from PIL import Image
 
-import test_direction
+from helpers import LOOP, FakeFallback, FakeVLM, H, V, render_vertical
 
-
-def render_horizontal():
-    return Image.fromarray(test_direction.render_horizontal())
-
-
-def render_vertical():
-    return Image.fromarray(test_direction.render_vertical())
-
-V, H = engine.VERTICAL_MODEL, engine.HORIZONTAL_MODEL
-LOOP = "가나다라마바사" * 20
-
-
-class FakeVLM:
-    def __init__(self, outputs=None, models=(V, H), down=False):
-        self.outputs = outputs or {}  # basename -> list of dicts (one per call) or a dict
-        self._models, self.down = list(models), down
-        self.calls, self.events = [], []
-
-    def models(self):
-        if self.down:
-            raise ConnectionRefusedError("refused")
-        return self._models
-
-    def read(self, model, path, prompt, think, should_stop):
-        name = os.path.basename(path)
-        self.calls.append((model, name, prompt, think))
-        self.events.append(("read", model))
-        out = self.outputs.get(name, {"text": f"{name} 글", "done_reason": "stop"})
-        if isinstance(out, list):
-            out = out.pop(0)
-        return {"error": None, "stopped": False, **out}
-
-    unload_ok = True
-
-    def unload(self, model):
-        self.events.append(("unload", model))
-        return self.unload_ok
-
-
-class FakeFallback:
-    root = "fake"
-
-    def __init__(self, missing=()):
-        self._missing, self.calls = list(missing), []
-
-    def missing(self, langs):
-        return self._missing
-
-    def read(self, path, lang):
-        self.calls.append((os.path.basename(path), lang))
-        return "대체 글", ("korean" if lang == "auto" else lang)
-
-
-@pytest.fixture
-def images(tmp_path):
-    d = tmp_path / "입력 폴더"
-    d.mkdir()
-    render_horizontal().save(d / "가로.png")
-    render_vertical().save(d / "세로.png")
-    render_vertical().save(d / "세로2.jpg")
-    (d / "메모.txt").write_text("x", encoding="utf-8")
-    return d
+from local_ocr.files import expand_inputs
+from local_ocr.read import SUMMARY_FIELDS, run
+from local_ocr.settings import EngineError, Settings
 
 
 def _run(files, tmp_path, vlm=None, fb=None, **kw):
     s = Settings(out_dir=str(tmp_path / "출력"), **kw)
     return run(files, s, vlm=vlm or FakeVLM(), fallback=fb or FakeFallback()), s
-
-
-def test_expand_inputs_folder_and_files(images, tmp_path):
-    files, skipped = expand_inputs([images, images / "가로.png", images / "메모.txt", tmp_path / "없음.png"])
-    assert [os.path.basename(f) for f in files] == ["가로.png", "세로.png", "세로2.jpg"]  # duplicate dropped
-    assert len(skipped) == 2
 
 
 def test_routes_by_direction_and_groups_models(images, tmp_path):
@@ -182,20 +113,6 @@ def test_same_model_for_both_directions_reads_once(images, tmp_path):
     assert len(vlm.calls) == 3 and len(os.listdir(tmp_path / "출력")) == 4  # 3 txt + summary
 
 
-def test_cloud_model_rejected(tmp_path):
-    vlm = FakeVLM(models=[{"name": V}, {"name": H, "remote_host": "https://ollama.com:443"}])
-    p = preflight(Settings(out_dir=str(tmp_path)), vlm, FakeFallback())
-    assert any("클라우드" in x and H in x for x in p)
-
-
-def test_network_output_folder_rejected(tmp_path):
-    p = preflight(Settings(out_dir=r"\\server\share\ocr"), FakeVLM(), FakeFallback())
-    assert any("이 PC 안" in x for x in p)
-    with pytest.raises(engine.EngineError):
-        run([], Settings(out_dir=r"\\server\share\ocr"), vlm=FakeVLM(), fallback=FakeFallback())
-    assert engine.network_path_reason(str(tmp_path)) is None
-
-
 def test_progress_reaches_total_when_all_images_fail(tmp_path):
     bad = tmp_path / "깨짐.png"
     bad.write_bytes(b"x")
@@ -226,7 +143,7 @@ def test_existing_files_not_overwritten(images, tmp_path):
 def test_same_stem_from_two_folders_gets_numbers(tmp_path):
     for sub in ("a", "b"):
         (tmp_path / sub).mkdir()
-        render_vertical().save(tmp_path / sub / "쪽.png")
+        Image.fromarray(render_vertical()).save(tmp_path / sub / "쪽.png")
     res, _ = _run([str(tmp_path / "a" / "쪽.png"), str(tmp_path / "b" / "쪽.png")], tmp_path)
     assert sorted(os.path.basename(r["output"]) for r in res["results"]) == ["쪽.txt", "쪽_1.txt"]
 
@@ -236,7 +153,7 @@ def test_summary_csv_columns(images, tmp_path):
     res, _ = _run(files, tmp_path, vlm=FakeVLM({"세로.png": {"text": LOOP, "done_reason": "stop"}}))
     with open(res["summary"], encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))
-    assert list(rows[0]) == list(engine.SUMMARY_FIELDS)
+    assert list(rows[0]) == list(SUMMARY_FIELDS)
     row = {os.path.basename(r["file"]): r for r in rows}["세로.png"]
     assert row["loop_replaced"] == "True" and row["model"] == V and float(row["seconds"]) >= 0
 
@@ -261,49 +178,9 @@ def test_stop_keeps_finished_and_unloads(images, tmp_path):
 
 def test_run_refuses_remote_model_url(images, tmp_path):
     s = Settings(out_dir=str(tmp_path / "o"), ollama_url="http://203.0.113.5:11434")
-    with pytest.raises(engine.EngineError):
+    with pytest.raises(EngineError):
         run([str(images / "세로.png")], s, vlm=FakeVLM(), fallback=FakeFallback())
     assert not (tmp_path / "o").exists()
-
-
-def test_preflight_ready(tmp_path):
-    assert preflight(Settings(out_dir=str(tmp_path)), FakeVLM(), FakeFallback()) == []
-
-
-def test_preflight_does_not_need_ppocr(tmp_path):
-    """PP-OCRv5 only replaces repetition loops: missing models (Korean or all) never stop reading."""
-    s = Settings(out_dir=str(tmp_path))
-    assert preflight(s, FakeVLM(), FakeFallback(missing=["korean_PP-OCRv5_mobile_rec"])) == []
-    assert preflight(s, FakeVLM(), FakeFallback(missing=["PP-OCRv5_server_det", "PP-OCRv5_server_rec"])) == []
-
-
-def test_preflight_reports_missing_things(tmp_path):
-    s = Settings(out_dir=str(tmp_path))
-    p = preflight(s, FakeVLM(models=[H]), FakeFallback(missing=["korean_PP-OCRv5_mobile_rec"]))
-    assert any("ollama pull " + V in x for x in p) and not any("PP-OCRv5" in x for x in p)
-    assert any("꺼져" in x for x in preflight(s, FakeVLM(down=True), FakeFallback()))
-    # fixed horizontal mode needs only the horizontal model
-    assert preflight(Settings(out_dir=str(tmp_path), direction="horizontal"), FakeVLM(models=[H]), FakeFallback()) == []
-
-
-def test_preflight_rejects_remote_url_without_contacting_it(tmp_path):
-    vlm = FakeVLM()
-    p = preflight(Settings(out_dir=str(tmp_path), ollama_url="http://example.com:11434"), vlm, FakeFallback())
-    assert p and "거부" in p[0] and vlm.calls == []
-
-
-def test_unique_path(tmp_path):
-    a = unique_path(str(tmp_path), "x", ".txt")
-    b = unique_path(str(tmp_path), "x", ".txt")
-    assert os.path.basename(a) == "x.txt" and os.path.basename(b) == "x_1.txt"
-
-
-def test_extended_unc_any_case_and_cloud_names_rejected():
-    assert engine.network_path_reason(r"\\?\unc\server\share\x")
-    assert engine.network_path_reason(r"\\?\UNC\server\share\x")
-    for m in ("demo-cloud", "demo-cloud:latest", "gpt-oss:120b-cloud", "x:cloud"):
-        assert engine._cloud_name(m), m
-    assert not engine._cloud_name(engine.HORIZONTAL_MODEL) and not engine._cloud_name(engine.VERTICAL_MODEL)
 
 
 def test_last_model_unload_failure_is_reported(images, tmp_path):
