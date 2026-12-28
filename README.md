@@ -30,14 +30,14 @@
    ```
 
    차례로 세로 글 읽기, 가로 글 읽기, 번역 기본(19GB), 번역 "빠르게"용입니다.
-3. `scripts\build_tauri.bat` 을 실행해 설치 파일을 만들고 설치합니다. 설치하지 않고 바로 열려면 `run_tauri.bat` 을 씁니다. 처음에는 필요한 패키지를 받습니다. 직접 빌드하지 않으려면 [GitHub 에서 빌드한 설치 파일](#github-에서-빌드한-설치-파일)을 받습니다.
+3. `scripts\build_tauri.bat` 을 실행해 설치 파일을 만들고 설치합니다. 설치하지 않고 바로 열려면 `run_tauri.bat` 을 씁니다. 처음에는 필요한 패키지를 받습니다. 직접 빌드하지 않으려면 [Releases](https://github.com/youngdaragon/local-ocr-translate/releases)에서 `LocalOCR_*_x64-setup.exe` 를 받습니다. 아직 공개된 것이 없으면 [GitHub 에서 빌드한 설치 파일](#github-에서-빌드한-설치-파일)을 받습니다.
 4. (선택) 모델이 같은 말을 반복할 때 대신 읽을 [PP-OCRv5 모델](docs/usage.md#pp-ocrv5-모델-선택)을 받습니다.
 
 ### Linux
 
 Ubuntu 24.04 이상, Debian 13 이상처럼 glibc 2.39 이상인 x86_64 배포판용입니다. GitHub 의 Ubuntu 24.04 실행기에서 창과 엔진이 뜨는 것까지 확인했고, 실제 Linux PC 와 GPU 에서는 아직 확인하지 않았습니다.
 
-1. GitHub 에 로그인하고 [Linux packages 실행 목록](https://github.com/youngdaragon/local-ocr-translate/actions/workflows/build-linux.yml)에서 성공한 실행을 열어 `LocalOCR-linux-deb` 나 `LocalOCR-linux-appimage` 를 받고 압축을 풉니다.
+1. [Releases](https://github.com/youngdaragon/local-ocr-translate/releases)에서 deb 나 AppImage 를 받습니다. 아직 공개된 것이 없으면 GitHub 에 로그인하고 [Linux packages 실행 목록](https://github.com/youngdaragon/local-ocr-translate/actions/workflows/build-linux.yml)에서 성공한 실행을 열어 `LocalOCR-linux-deb` 나 `LocalOCR-linux-appimage` 를 받고 압축을 풉니다.
 2. deb 는 설치한 뒤 앱 목록에서 LocalOCR 을 열고, AppImage 는 바로 실행합니다. AppImage 에는 그래픽 드라이버 쪽 라이브러리(`libEGL.so.1`, `libGL.so.1`, `libGLESv2.so.2`)가 들어 있지 않습니다. 창이 뜨지 않거나 비어 있으면 배포판 패키지(Ubuntu·Debian 은 `libegl1`, `libgl1`, `libgles2`)를 설치하세요.
 
    ```
@@ -97,6 +97,8 @@ main 에 push 하거나 PR 을 열면 GitHub Actions 가 `scripts\build_tauri.ba
 2. 아래쪽 **Artifacts** 에서 `LocalOCR-windows-setup` 을 받아 압축을 풀고 `LocalOCR_*_x64-setup.exe` 를 실행합니다. 받을 수 있는 기간은 기본 90일입니다.
 
 코드 서명을 하지 않아 Windows 가 경고를 띄울 수 있습니다. WebView2 런타임(Windows 11 기본 포함)이 없으면 먼저 설치하세요. 모델은 들어 있지 않으니 위 [설치](#설치)의 2번대로 따로 받습니다. 함께 묶인 라이브러리의 라이선스 고지는 설치 폴더의 `THIRD_PARTY_NOTICES.txt` 에 있습니다.
+
+새 버전을 내는 순서는 [릴리즈 절차](docs/releasing.md)에 있습니다.
 
 ## 라이선스
 
