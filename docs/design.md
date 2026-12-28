@@ -105,7 +105,8 @@ Linux 의 `scripts/build_tauri.sh` 도 같은 스크립트로 고지를 만듭�
 
 특히 볼 것은 다음과 같습니다.
 
-- GPL(Linux 에만): Python 의 `readline`·`dbm` 모듈이 쓰는 GNU Readline(GPL-3.0)과 GDBM(GPL)이 엔진에 함께 묶입니다. 앱은 이 모듈을 쓰지 않습니다. 설치본을 공개로 나눠 주기 전에 빼거나 GPL 조건을 맞춰야 합니다.
+- Linux 설치본에서 뺀 GPL 라이브러리: GNU Readline 과 GDBM(Python 의 `readline`·`dbm` 모듈을 빼서 엔진에 들어가지 않음), JBIG-KIT(AppImage 의 GTK 가 쓰는 libtiff 를 `scripts/build_tauri.sh` 가 JBIG 없이 직접 빌드함). 다시 들어오면 고지를 만드는 단계에서 빌드가 멈춥니다. 앱이 읽는 TIFF 이미지는 엔진의 Pillow 가 처리하므로 이 libtiff 와 관계없습니다.
+- Linux 설치본에 남은 GPL 표기: 배포판 패키지의 고지에는 GPL 이 자주 나오지만, 함께 묶인 라이브러리에는 LGPL 이나 다른 허용 라이선스를 고를 수 있거나(Nettle, libidn2, libunistring, elfutils, FreeType 등) 예외가 붙거나(GCC 런타임), GPL 이 도구·시험·빌드 파일에만 걸린 것으로 보입니다(liblzma, util-linux, systemd 등). 패키지 고지를 기준으로 본 것이고 파일 하나하나를 확인하지는 않았습니다.
 - Linux 에만 든 것: OpenCV 의 Qt 5(LGPL-3.0), Paddle 의 OpenVINO·oneTBB(Apache-2.0), AppImage 의 WebKitGTK·GTK 등(LGPL)과 실행 부분에 정적으로 묶인 libfuse(LGPL-2.1)
 - LGPL: PySide6(`scripts\build_exe.bat` 결과에만), python-bidi, crc32c, OpenCV 에 든 FFmpeg, Shapely 에 든 GEOS
 - MPL-2.0: certifi, tqdm(MPL-2.0 AND MIT), 일부 Rust 크레이트

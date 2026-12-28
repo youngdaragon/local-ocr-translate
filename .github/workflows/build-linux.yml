@@ -69,6 +69,18 @@ jobs:
           sed -n '/^== System packages/,/^=====/p' squashfs-root/usr/lib/LocalOCR/THIRD_PARTY_NOTICES.txt | grep ' | ' | cut -d'|' -f1,2
           diff -r --no-dereference squashfs-root/usr/lib/LocalOCR/engine "$GITHUB_WORKSPACE/build/engine/local-ocr-engine"
           grep -q '^libwebkit2gtk' squashfs-root/usr/lib/LocalOCR/THIRD_PARTY_NOTICES.txt
+          echo "== GPL libraries kept out: file names, contents, Python modules, notices (nothing may be listed)"
+          (set +e # grep fails when it finds nothing
+           find deb squashfs-root \( -iname '*readline*' -o -iname '*gdbm*' -o -iname '_dbm*' -o -iname 'dbm*' -o -iname '*jbig*' \)
+           grep -rlaE 'jbg_dec_|JBIG-KIT|rl_line_buffer|gdbm_open|libreadline\.so|libgdbm|libjbig' deb squashfs-root --exclude=THIRD_PARTY_NOTICES.txt
+           grep -hoE "'(readline|_?dbm|_gdbm|dbm\.\w+)'" "$GITHUB_WORKSPACE"/build/engine-work/local-ocr-engine/{PYZ,COLLECT,EXE,PKG}-00.toc
+           grep -hE '^lib(readline|gdbm|jbig)' {deb,squashfs-root}/usr/lib/LocalOCR/THIRD_PARTY_NOTICES.txt) | tee kept-out.txt
+          test ! -s kept-out.txt
+          echo "== What needs libtiff in the AppImage, and what that needs"
+          for f in $(find squashfs-root/usr/lib -name '*.so*' -type f -not -path '*/LocalOCR/*'); do
+            objdump -p "$f" | grep -qE 'NEEDED +libtiff' && echo "$f"
+          done
+          objdump -p squashfs-root/usr/lib/libtiff.so.6 | grep NEEDED
           ls -l "$GITHUB_WORKSPACE/$BUNDLE"/deb/*.deb "$GITHUB_WORKSPACE/$BUNDLE"/appimage/*.AppImage
 
       - uses: actions/upload-artifact@v7
@@ -173,6 +185,16 @@ jobs:
           ./setup_venv.sh
           .venv/bin/python -m pip install --disable-pip-version-check -r requirements-dev.txt
           .venv/bin/python -m pytest -q -rs
+
+      - name: Import the OCR libraries without the modules left out of the packages
+        if: always()
+        run: |
+          .venv/bin/python -c '
+          import sys
+          sys.modules.update(dict.fromkeys(["readline", "dbm", "_dbm", "_gdbm"]))  # importing them now fails
+          import paddle, paddlex, paddleocr, cv2, local_ocr.cli
+          from paddleocr import PaddleOCR
+          print("paddle", paddle.__version__, "paddleocr", paddleocr.__version__)'
 
       - name: Window tests (screen)
         if: always()
