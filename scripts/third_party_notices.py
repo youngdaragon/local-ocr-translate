@@ -36,7 +36,8 @@ LICENSE_FILE = re.compile(r"(un)?licen[cs]e|copying|copyright|notice", re.I)
 CHECKED = {"paddlepaddle": "3.3.1", "opencv-contrib-python": "4.10.0.84"}
 PADDLE = "https://github.com/PaddlePaddle/Paddle/tree/v3.3.1/third_party"
 OPENCV_FFMPEG = "https://github.com/opencv/opencv_3rdparty/tree/394dca6ceb3085c979415e6385996b6570e94153/ffmpeg"
-GCC = "https://gcc.gnu.org/pub/gcc/releases/gcc-6.2.0/ and gcc-4.9.3/ (the DLLs name both versions)"
+GCC = ("https://gcc.gnu.org/pub/gcc/releases/gcc-6.2.0/ and https://gcc.gnu.org/pub/gcc/releases/gcc-4.9.3/ (the DLLs name "
+       "both), built by the MinGW-W64 project: https://sourceforge.net/projects/mingw-w64/files/")
 FIXED = [  # name, license, source, files in scripts/licenses
     ("Intel MKL-ML 2019.0.5 (paddle/libs/mklml.dll, libiomp5md.dll)", "Intel Simplified Software License",
      "https://github.com/oneapi-src/oneDNN/releases/tag/v0.21", ["mklml"]),
@@ -89,7 +90,8 @@ LGPL / MPL components: this project does not modify them. "source" is where the 
 You may modify the LGPL libraries for your own use, reverse engineer this program to debug such changes, and run it
 with your version. Replace the library's files in the engine\\_internal folder of the installed program. The Python
 modules of python-bidi and crc32c are inside local-ocr-engine.exe instead: install your version in .venv and build the
-program again from its source with scripts\\build_tauri.bat.
+program again from its source with scripts\\build_tauri.bat. The notice step in that script looks up versions published on
+PyPI; for your own copy with an unpublished version, leave that step out and keep the THIRD_PARTY_NOTICES.txt you have.
 
 Microsoft Visual C++ and Universal C runtime files (msvcp140*.dll, vcruntime140*.dll, vcomp140.dll, ucrtbase.dll,
 api-ms-win-*.dll) are Microsoft Distributable Code, under the terms quoted in the Python license below.
@@ -139,7 +141,7 @@ def python_parts(work):
             continue
         versions[d.name] = d.version
         texts = [read(p) for f, p in files if os.path.isfile(p) and not f.name.endswith((".py", ".pyc"))
-                 and (LICENSE_FILE.match(f.name) or "licenses" in f.parts)]
+                 and (LICENSE_FILE.match(f.name) or f.name.startswith("AUTHORS") or "licenses" in f.parts)]
         lic = d.metadata.get("License-Expression") or (d.metadata.get("License") or "").strip()
         if not lic or "\n" in lic:  # some packages put the whole text there
             lic = ", ".join(c.split(" :: ")[-1] for c in d.metadata.get_all("Classifier") or [] if c.startswith("License ::"))
@@ -159,7 +161,7 @@ def versioned_parts():
     geos_text = next(read(f.locate()) for f in importlib.metadata.files("shapely") if f.name == "LICENSE_GEOS")
     yield "GEOS (Shapely.libs/geos*.dll)", geos, "LGPL-2.1-only", f"https://github.com/libgeos/geos/tree/{geos}", [geos_text]
     yield ("Tcl/Tk (tcl86t.dll, tk86t.dll)", tcl, "TCL", "https://www.tcl-lang.org/software/tcltk/",
-           [read(Path(sys.base_prefix) / "tcl" / "tk8.6" / "license.terms")])
+           [read(Path(sys.base_prefix) / f) for f in ("tcl/tk8.6/license.terms", "LICENSE.txt")])  # Tcl's is in Python's
     for where, text in (("libcrypto-3.dll, libssl-3.dll", ssl.OPENSSL_VERSION), ("in cryptography", backend.openssl_version_text())):
         v = text.split()[1]
         yield f"OpenSSL ({where})", v, "Apache-2.0", f"https://github.com/openssl/openssl/tree/openssl-{v}", fixed(["openssl"])
@@ -206,7 +208,7 @@ def extension_crates(work):
             die(f"wrong checksum: {sdist['url']}")
         with tempfile.TemporaryDirectory() as tmp:
             with tarfile.open(fileobj=io.BytesIO(data)) as t:
-                t.extractall(tmp, filter="data")
+                t.extractall(tmp, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))  # from Python 3.11.4
             found = {}
             for lock in Path(tmp).rglob("Cargo.lock"):
                 found |= linked_crates(lock.parent / "Cargo.toml")
@@ -223,7 +225,7 @@ def rust_parts(work):
     version = cargo("rustc", "--version").split()[1]
     page = read(Path(cargo("rustc", "--print", "sysroot").strip()) / "share" / "doc" / "rust" / "COPYRIGHT-library.html")
     page = html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"(?s)<(style|head)\b.*?</\1>", "", page)))
-    yield "Rust standard library", version, "MIT OR Apache-2.0", f"https://github.com/rust-lang/rust/tree/{version}", [page]
+    yield "Rust standard library (the Python packages contain other versions of it)", version, "MIT OR Apache-2.0", f"https://github.com/rust-lang/rust/tree/{version}", [page]
 
 
 def npm_parts():
