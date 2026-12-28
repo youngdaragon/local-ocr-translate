@@ -43,6 +43,7 @@ cd src-tauri/target/release/bundle/appimage
 lib=LocalOCR.AppDir/usr/lib
 loaders=$lib/gdk-pixbuf-2.0/2.10.0
 rm "$loaders/loaders/libpixbufloader-tiff.so" "$lib/libtiff.so.6" "$lib/libjbig.so.0"
+rm -r LocalOCR.AppDir/usr/share/doc/{libtiff6,libjbig0} # their copyright files
 awk 'BEGIN { RS = ""; ORS = "\n\n" } !/libpixbufloader-tiff/' "$loaders/loaders.cache" > "$root/build/loaders.cache"
 cp "$root/build/loaders.cache" "$loaders/loaders.cache"
 resources=LocalOCR.AppDir/usr/lib/LocalOCR
