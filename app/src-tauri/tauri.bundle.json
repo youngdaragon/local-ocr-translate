@@ -1,5 +1,8 @@
 {
   "bundle": {
-    "resources": { "../../build/engine/local-ocr-engine/": "engine/" }
+    "resources": {
+      "../../build/engine/local-ocr-engine/": "engine/",
+      "../../build/THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt"
+    }
   }
 }

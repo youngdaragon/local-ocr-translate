@@ -59,6 +59,10 @@ jobs:
         shell: cmd
         run: 7z l app\src-tauri\target\release\bundle\nsis\*-setup.exe | findstr /c:"local-ocr-engine.exe"
 
+      - name: Check that the installer contains the license notices
+        shell: cmd
+        run: 7z e -so app\src-tauri\target\release\bundle\nsis\*-setup.exe THIRD_PARTY_NOTICES.txt | findstr /b "Components: =="
+
       # After the build, so the test packages cannot end up in the PyInstaller folder.
       - name: Engine tests
         shell: cmd

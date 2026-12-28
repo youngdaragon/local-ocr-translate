@@ -24,6 +24,9 @@ if not exist node_modules (
   call npm ci
   if errorlevel 1 goto :fail
 )
+rem The license notices of everything bundled above go into the installer as THIRD_PARTY_NOTICES.txt.
+"..\.venv\Scripts\python.exe" ..\scripts\third_party_notices.py ..\build\engine-work\local-ocr-engine ..\build\THIRD_PARTY_NOTICES.txt
+if errorlevel 1 goto :fail
 call npx tauri build --config src-tauri\tauri.bundle.json
 if errorlevel 1 goto :fail
 echo Done: app\src-tauri\target\release\bundle\nsis\
