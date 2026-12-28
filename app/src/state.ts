@@ -125,12 +125,15 @@ export function idleJob(): Job {
     error: "", skipped: [] };
 }
 
+/** Windows paths are the same file whatever the case; Linux paths (starting with /) are not. */
+const fileKey = (f: string) => (f.startsWith("/") ? f : f.toLowerCase());
+
 /** Add files (already expanded to images by the Rust side), keeping order and dropping duplicates. */
 export function addFiles(state: State, files: string[]): State {
-  const seen = new Set(state.items.map((i) => i.file.toLowerCase()));
+  const seen = new Set(state.items.map((i) => fileKey(i.file)));
   const items = [...state.items];
   for (const f of files) {
-    const k = f.toLowerCase();
+    const k = fileKey(f);
     if (!seen.has(k)) {
       seen.add(k);
       items.push(newItem(f));

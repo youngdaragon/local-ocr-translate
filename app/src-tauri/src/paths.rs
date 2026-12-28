@@ -26,8 +26,47 @@ fn remote_drive(p: &Path) -> bool {
             return unsafe { GetDriveTypeW(root.as_ptr()) } == 4; // DRIVE_REMOTE
         }
     }
-    let _ = p;
-    false
+    #[cfg(target_os = "linux")]
+    return std::fs::read_to_string("/proc/self/mountinfo").is_ok_and(|mounts| on_network_mount(p, &mounts));
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = p;
+        false
+    }
+}
+
+/// Types of mounts whose files are on another computer; autofs may mount one when it is touched. The same list as in
+/// local_ocr/files.py.
+#[cfg(target_os = "linux")]
+const NETWORK_FS: &[&str] = &["nfs", "nfs4", "cifs", "smb3", "smbfs", "ncpfs", "afs", "ceph", "glusterfs", "lustre", "gfs2",
+    "ocfs2", "davfs", "autofs", "fuse.sshfs", "fuse.rclone", "fuse.davfs", "fuse.davfs2", "fuse.curlftpfs", "fuse.smbnetfs",
+    "fuse.glusterfs", "fuse.ceph", "fuse.ceph-fuse", "fuse.s3fs", "fuse.gcsfuse", "fuse.goofys", "fuse.gvfsd-fuse",
+    "fuse.kio-fuse", "fuse.google-drive-ocamlfuse", "fuse.onedriver"];
+
+/// Whether the mount that holds `p` is a network one, from the text of /proc/self/mountinfo (nothing is opened).
+#[cfg(target_os = "linux")]
+fn on_network_mount(p: &Path, mounts: &str) -> bool {
+    use std::path::Component;
+    let mut full = PathBuf::new();
+    for c in std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf()).components() {
+        if c == Component::ParentDir {
+            full.pop();
+        } else {
+            full.push(c);
+        }
+    }
+    let mut best = (0, false);
+    for line in mounts.lines() {
+        // "36 35 98:0 /root /mount/point rw,noatime master:1 - ext4 /dev/sda1 rw"; a space in a path is \040
+        let Some((left, right)) = line.split_once(" - ") else { continue };
+        let (Some(at), Some(kind)) = (left.split(' ').nth(4), right.split(' ').next()) else { continue };
+        let at = at.replace("\\040", " ").replace("\\011", "\t").replace("\\012", "\n").replace("\\134", "\\");
+        // the deepest mount point wins, and of two on the same one the later
+        if full.starts_with(&at) && at.len() >= best.0 {
+            best = (at.len(), NETWORK_FS.contains(&kind));
+        }
+    }
+    best.1
 }
 
 fn unc(p: &Path) -> bool {
@@ -41,8 +80,8 @@ fn unc(p: &Path) -> bool {
         }
 }
 
-/// Why touching this path would talk to another computer (UNC share, mapped network drive, or a local link that
-/// resolves to one), else None. The written path is checked first without opening it, as the engine does.
+/// Why touching this path would talk to another computer (UNC share, mapped network drive, network mount, or a local
+/// link that resolves to one), else None. The written path is checked first without opening it, as the engine does.
 pub fn network_reason(path: &str) -> Option<String> {
     let p = Path::new(path);
     if unc(p) {
@@ -127,7 +166,8 @@ pub fn expand_paths(paths: &[String]) -> (Vec<String>, Vec<(String, String)>) {
         };
         for c in cands {
             let s = c.to_string_lossy().to_string();
-            if seen.insert(s.to_lowercase()) {
+            // Windows: the same file whatever the case. Linux: two files.
+            if seen.insert(if cfg!(windows) { s.to_lowercase() } else { s.clone() }) {
                 files.push(s);
             }
         }
@@ -148,7 +188,8 @@ pub fn check_out_dir(out: &str) -> Result<(), String> {
         return Err("결과를 저장할 폴더를 고르세요".into());
     }
     if !Path::new(out).is_absolute() {
-        return Err(format!("결과 폴더는 전체 경로로 적어야 한다 (예: C:\\자료\\OCR 결과): {out}"));
+        let example = if cfg!(windows) { "C:\\자료\\OCR 결과" } else { "/home/me/OCR 결과" };
+        return Err(format!("결과 폴더는 전체 경로로 적어야 한다 (예: {example}): {out}"));
     }
     match network_reason(out) {
         Some(why) => Err(format!("결과 폴더는 이 PC 안이어야 한다: {why}")),
@@ -185,11 +226,39 @@ pub fn read_image(path: String) -> Result<String, String> {
 
 /// Explorer wants the quotes around the path only: the usual quoting of the whole argument ("/select,C:\\a b.txt")
 /// makes it open Documents instead.
+#[cfg(windows)]
 fn select_arg(p: &Path) -> String {
     format!("/select,\"{}\"", p.display())
 }
 
-/// Show a folder (or a file inside its folder) in Explorer.
+#[cfg(windows)]
+fn show(p: &Path) -> Result<(), String> {
+    let mut c = std::process::Command::new("explorer.exe");
+    if p.is_dir() {
+        c.arg(p);
+    } else {
+        use std::os::windows::process::CommandExt;
+        c.raw_arg(select_arg(p));
+    }
+    c.spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Asks the desktop's file manager over D-Bus. Not xdg-open: a child process would inherit the network lock and, in an
+/// AppImage, the libraries meant for this window.
+#[cfg(target_os = "linux")]
+fn show(p: &Path) -> Result<(), String> {
+    let method = if p.is_dir() { "ShowFolders" } else { "ShowItems" };
+    let uri = tauri::Url::from_file_path(p).map_err(|_| format!("전체 경로가 아니다: {}", p.display()))?;
+    zbus::blocking::Connection::session()
+        .and_then(|bus| {
+            bus.call_method(Some("org.freedesktop.FileManager1"), "/org/freedesktop/FileManager1",
+                Some("org.freedesktop.FileManager1"), method, &(vec![uri.as_str()], ""))
+        })
+        .map(|_| ())
+        .map_err(|e| format!("파일 관리자를 열지 못했다: {e}"))
+}
+
+/// Show a folder (or a file inside its folder) in Explorer or the Linux file manager.
 #[tauri::command]
 pub fn reveal(path: String) -> Result<(), String> {
     let p = Path::new(&path);
@@ -199,21 +268,16 @@ pub fn reveal(path: String) -> Result<(), String> {
     if let Some(why) = network_reason(&path) {
         return Err(why);
     }
-    let mut c = std::process::Command::new("explorer.exe");
-    if p.is_dir() {
-        c.arg(p);
-    } else if p.is_file() {
-        use std::os::windows::process::CommandExt;
-        c.raw_arg(select_arg(p));
-    } else {
+    if !p.is_dir() && !p.is_file() {
         return Err(format!("없는 경로다: {path}"));
     }
-    c.spawn().map(|_| ()).map_err(|e| e.to_string())
+    show(p)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::MAIN_SEPARATOR_STR as SEP;
     use std::time::{Duration, Instant};
 
     #[test]
@@ -233,7 +297,10 @@ mod tests {
         let d = std::env::temp_dir().join(format!("locr-link-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         // 192.0.2.1 is a documentation address: opening it would hang for seconds
+        #[cfg(windows)]
         let made = std::os::windows::fs::symlink_file(r"\\192.0.2.1\share\a.png", d.join("a.png"));
+        #[cfg(not(windows))]
+        let made = std::os::unix::fs::symlink("//192.0.2.1/share/a.png", d.join("a.png"));
         if let Err(e) = made {
             eprintln!("skipped: cannot create symbolic links here ({e})");
             let _ = std::fs::remove_dir_all(&d);
@@ -248,14 +315,31 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn network_mounts_are_recognised() {
+        let mounts = "22 1 8:1 / / rw - ext4 /dev/sda1 rw\n\
+            30 22 0:50 / /mnt/nas\\040share rw - nfs4 nas:/x rw\n\
+            31 30 8:2 / /mnt/nas\\040share/disk rw - ext4 /dev/sdb1 rw\n\
+            32 22 0:51 / /net rw - autofs systemd-1 rw\n\
+            33 32 8:3 / /net rw - ext4 /dev/sdc1 rw\n\
+            34 22 0:52 / /run/user/1000/gvfs rw - fuse.gvfsd-fuse gvfsd-fuse rw\n";
+        for p in ["/mnt/nas share/a.png", "/home/../mnt/nas share", "/run/user/1000/gvfs/smb-share:server=x/a.png"] {
+            assert!(on_network_mount(Path::new(p), mounts), "{p}");
+        }
+        for p in ["/home/me/a.png", "/mnt/nas share/disk/a.png", "/mnt/nas share2/a.png", "/net/a.png", "/"] {
+            assert!(!on_network_mount(Path::new(p), mounts), "{p}");
+        }
+    }
+
     #[test]
     fn same_file_written_differently_is_one_row() {
         let d = std::env::temp_dir().join(format!("locr-dup-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("a.png"), b"x").unwrap();
         let base = d.to_string_lossy().to_string();
-        let (files, _) = expand_paths(&[format!("{base}\\a.png"), format!("{base}\\.\\a.png"), format!("{base}\\x\\..\\a.png")]);
-        assert_eq!(files, [format!("{base}\\a.png")]);
+        let (files, _) = expand_paths(&["a.png", "./a.png", "x/../a.png"].map(|p| format!("{base}{SEP}{}", p.replace('/', SEP))));
+        assert_eq!(files, [format!("{base}{SEP}a.png")]);
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -282,15 +366,24 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
+    #[cfg(windows)]
     #[test]
     fn explorer_gets_a_path_with_spaces_in_its_own_quotes() {
         assert_eq!(select_arg(Path::new("C:\\OCR 결과\\a b.txt")), "/select,\"C:\\OCR 결과\\a b.txt\"");
     }
 
+    #[cfg(windows)]
     #[test]
     fn relative_arguments_use_the_callers_folder() {
         let a = ["app.exe", "a.png", "--flag", "D:\\b.png"].map(String::from);
         assert_eq!(path_args(a, Path::new("C:\\자료")), ["C:\\자료\\a.png", "D:\\b.png"]);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn relative_arguments_use_the_callers_folder() {
+        let a = ["app", "a.png", "--flag", "/b.png"].map(String::from);
+        assert_eq!(path_args(a, Path::new("/자료")), ["/자료/a.png", "/b.png"]);
     }
 
     #[test]

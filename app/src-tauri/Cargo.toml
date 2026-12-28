@@ -23,6 +23,15 @@ base64 = "0.22"
 tauri-plugin-single-instance = "2"
 image = { version = "0.25", default-features = false, features = ["tiff", "png"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+zbus = "5"
+
+# Needs a display on Linux; empty on Windows.
+[[test]]
+name = "webview_offline"
+harness = false
+
 [profile.release]
 codegen-units = 1
 lto = true
