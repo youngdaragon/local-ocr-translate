@@ -61,7 +61,10 @@ jobs:
 
       - name: Check that the installer contains the license notices
         shell: cmd
-        run: 7z e -so app\src-tauri\target\release\bundle\nsis\*-setup.exe THIRD_PARTY_NOTICES.txt | findstr /b "Components: =="
+        run: |
+          7z e -y -o"%RUNNER_TEMP%\notices" app\src-tauri\target\release\bundle\nsis\*-setup.exe THIRD_PARTY_NOTICES.txt || exit /b 1
+          fc /b "%RUNNER_TEMP%\notices\THIRD_PARTY_NOTICES.txt" build\THIRD_PARTY_NOTICES.txt || exit /b 1
+          findstr /b /c:"Components: " /c:"== " "%RUNNER_TEMP%\notices\THIRD_PARTY_NOTICES.txt"
 
       # After the build, so the test packages cannot end up in the PyInstaller folder.
       - name: Engine tests

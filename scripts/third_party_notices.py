@@ -4,29 +4,39 @@
 
 Run by scripts\\build_tauri.bat after PyInstaller and npm ci. Standard library only. Sources of the list:
   Python  packages with a file in the PyInstaller result (its .toc files), texts from the installed packages
-  Rust    normal dependencies of the window for x86_64 Windows (cargo metadata --locked), texts from the crate sources
-  npm     packages in app/package-lock.json that are not dev-only, texts from node_modules
+  Rust    normal dependencies for x86_64 Windows (cargo metadata --locked) of the window and of the Rust extensions in
+          the Python packages (from the Cargo.lock in their source archives on PyPI), texts from the crate sources
+  npm     packages in app/package-lock.json that are not dev-only, and Vite (it adds its own code), from node_modules
   FIXED   parts that name no license of their own in those packages (DLLs, static libraries), texts from scripts/licenses/
 Stops with an error when a component has no license text, so a new dependency cannot slip in without its notice.
 """
 import ast
+import hashlib
 import html
 import importlib.metadata
+import io
 import json
 import os
 import re
+import ssl
 import subprocess
 import sys
+import tarfile
+import tempfile
+import tkinter
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TEXTS = ROOT / "scripts" / "licenses"
-LICENSE_FILE = re.compile(r"(un)?licen[cs]e|copying|copyright|notice|authors", re.I)
+CRATE_PATH = re.compile(rb"index\.crates\.io-[0-9a-f]+[\\/]+([\w-]+?)-(\d+\.\d+\.\d+[\w.+-]*)[\\/]")  # left in Rust binaries
+LICENSE_FILE = re.compile(r"(un)?licen[cs]e|copying|copyright|notice", re.I)
 
 # FIXED was written for these versions. After changing one, check its bundled libraries again, then update this.
 CHECKED = {"paddlepaddle": "3.3.1", "opencv-contrib-python": "4.10.0.84"}
 PADDLE = "https://github.com/PaddlePaddle/Paddle/tree/v3.3.1/third_party"
 OPENCV_FFMPEG = "https://github.com/opencv/opencv_3rdparty/tree/394dca6ceb3085c979415e6385996b6570e94153/ffmpeg"
+GCC = "https://gcc.gnu.org/pub/gcc/releases/gcc-6.2.0/ and gcc-4.9.3/ (the DLLs name both versions)"
 FIXED = [  # name, license, source, files in scripts/licenses
     ("Intel MKL-ML 2019.0.5 (paddle/libs/mklml.dll, libiomp5md.dll)", "Intel Simplified Software License",
      "https://github.com/oneapi-src/oneDNN/releases/tag/v0.21", ["mklml"]),
@@ -34,33 +44,37 @@ FIXED = [  # name, license, source, files in scripts/licenses
      ["onednn", "onednn-third-party"]),
     ("LAPACK 3.10.0 (paddle/libs/liblapack.dll, libblas.dll)", "BSD-3-Clause",
      "https://github.com/Reference-LAPACK/lapack/tree/v3.10.0", ["lapack"]),
+    ("MinGW-w64 runtime and winpthreads (in the MinGW DLLs of paddle/libs and the FFmpeg DLL)", "MIT, BSD and others",
+     "https://github.com/mingw-w64/mingw-w64", ["mingw-w64-runtime", "winpthreads"]),
     ("GCC runtime (paddle/libs/libgcc_s_seh-1.dll, libgfortran-3.dll)", "GPL-3.0-or-later WITH GCC-exception-3.1",
-     "https://gcc.gnu.org/releases.html", ["gcc-runtime-exception", "gpl-3.0"]),
-    ("libquadmath (paddle/libs/libquadmath-0.dll)", "LGPL-2.1-or-later", "https://gcc.gnu.org/releases.html", ["lgpl-2.1"]),
+     GCC, ["gcc-runtime-exception", "gpl-3.0"]),
+    ("libquadmath (paddle/libs/libquadmath-0.dll)", "LGPL-2.1-or-later", GCC, ["lgpl-2.1"]),
     ("warp-ctc (paddle/libs/warpctc.dll)", "Apache-2.0", "https://github.com/baidu-research/warp-ctc", ["warp-ctc"]),
     ("warp-transducer (paddle/libs/warprnnt.dll)", "Apache-2.0", "https://github.com/PaddlePaddle/warp-transducer",
      ["warp-transducer"]),
     *[(f"{name} (part of PaddlePaddle)", lic, PADDLE, [text]) for name, lic, text in (
-        ("Crypto++", "BSL-1.0", "cryptopp"), ("DLPack", "Apache-2.0", "dlpack"), ("Eigen", "MPL-2.0", "mpl-2.0"),
+        ("Crypto++", "BSL-1.0", "cryptopp"), ("DLPack", "Apache-2.0", "dlpack"), 
         ("gflags", "BSD-3-Clause", "gflags"), ("glog", "BSD-3-Clause", "glog"),
         ("JSON for Modern C++", "MIT", "nlohmann-json"), ("PocketFFT", "BSD-3-Clause", "pocketfft"),
         ("Protocol Buffers", "BSD-3-Clause", "protobuf"), ("pybind11", "BSD-3-Clause", "pybind11"),
         ("ThreadPool", "Zlib", "threadpool"), ("utf8proc", "MIT", "utf8proc"), ("Xbyak", "BSD-3-Clause", "xbyak"),
         ("xxHash", "BSD-2-Clause", "xxhash"), ("yaml-cpp", "MIT", "yaml-cpp"), ("zlib", "Zlib", "zlib"))],
+    ("Eigen (part of PaddlePaddle)", "MPL-2.0",
+     "https://gitlab.com/libeigen/eigen/-/tree/f612df273689a19d25b45ca4f8269463207c4fee , changed files: "
+     "https://github.com/PaddlePaddle/Paddle/tree/v3.3.1/patches/eigen", ["mpl-2.0"]),
     ("FFmpeg 4.4.4 (cv2/opencv_videoio_ffmpeg4100_64.dll)", "LGPL-2.1-or-later", f"https://github.com/FFmpeg/FFmpeg/tree/n4.4.4 , build scripts: {OPENCV_FFMPEG}", ["lgpl-2.1"]),
     ("libvpx 1.14.0 (in the FFmpeg DLL)", "BSD-3-Clause", "https://github.com/webmproject/libvpx/tree/v1.14.0", ["libvpx"]),
     ("libaom 3.9.0 (in the FFmpeg DLL)", "BSD-2-Clause", "https://aomedia.googlesource.com/aom/+/v3.9.0", ["aom", "aom-patents"]),
-    ("OpenH264 1.8.0 (in the FFmpeg DLL)", "BSD-2-Clause", "https://github.com/cisco/openh264/tree/v1.8.0", ["openh264"]),
-    ("OpenSSL (libcrypto-3.dll, libssl-3.dll, and in cryptography)", "Apache-2.0", "https://github.com/openssl/openssl",
-     ["openssl"]),
     ("Libraries in Python (Expat, libmpdec, zlib and others)", "see text",
      "https://docs.python.org/3.11/license.html", ["python-incorporated-software"]),
     ("Microsoft Edge WebView2 loader (in local-ocr-app.exe)", "BSD-3-Clause",
      "https://www.nuget.org/packages/Microsoft.Web.WebView2", ["webview2-sdk"]),
     ("NSIS (the installer program)", "Zlib, bzip2 and CPL-1.0", "https://nsis.sourceforge.io", ["nsis"]),
+    ("nsis_tauri_utils (in the installer program)", "Apache-2.0 OR MIT", "https://github.com/tauri-apps/nsis-tauri-utils",
+     ["nsis-tauri-utils"]),
 ]
 # Packages whose published archive has no license file.
-NO_FILE = {"bce-python-sdk": ["onednn"],  # the plain Apache-2.0 text
+NO_FILE = {"bce-python-sdk": ["bce-python-sdk"],
            "selectors": ["mpl-2.0"], "alloc-stdlib": ["alloc-stdlib"],
            "webview2-com": ["webview2-com"], "webview2-com-sys": ["webview2-com"], "webview2-com-macros": ["webview2-com"]}
 
@@ -71,9 +85,11 @@ LocalOCR 자체는 MIT 라이선스입니다: https://github.com/youngdaragon/lo
 이 설치 파일에는 아래 구성요소가 함께 들어 있고, 각각 자기 라이선스를 따릅니다. OCR·번역 모델은 들어 있지 않습니다.
 라이선스 원문은 목록 뒤에 있으며, 목록의 [번호]가 원문 번호입니다.
 
-LGPL / MPL components: they are included unmodified. "source" is where the source code can be obtained.
+LGPL / MPL components: this project does not modify them. "source" is where the source code can be obtained.
 You may modify the LGPL libraries for your own use, reverse engineer this program to debug such changes, and run it
-with your version: replace the library's files in the engine\\_internal folder of the installed program.
+with your version. Replace the library's files in the engine\\_internal folder of the installed program. The Python
+modules of python-bidi and crc32c are inside local-ocr-engine.exe instead: install your version in .venv and build the
+program again from its source with scripts\\build_tauri.bat.
 
 Microsoft Visual C++ and Universal C runtime files (msvcp140*.dll, vcruntime140*.dll, vcomp140.dll, ucrtbase.dll,
 api-ms-win-*.dll) are Microsoft Distributable Code, under the terms quoted in the Python license below.
@@ -85,7 +101,15 @@ def die(msg):
 
 
 def read(path):
-    return Path(path).read_bytes().decode("utf-8-sig", "replace")
+    data = Path(path).read_bytes()
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("latin-1")
+
+
+def license_texts(folder):
+    return [read(f) for f in sorted(Path(folder).iterdir()) if f.is_file() and LICENSE_FILE.match(f.name)]
 
 
 def fixed(names):
@@ -127,60 +151,102 @@ def python_parts(work):
     yield "Python", v, "PSF-2.0", f"https://www.python.org/downloads/source/ ({v})", [read(Path(sys.base_prefix) / "LICENSE.txt")]
 
 
-def geos_part():
+def versioned_parts():
+    """Libraries inside Python packages whose version is asked from the installed package."""
     import shapely
-    v = shapely.geos_version_string
-    text = next(read(f.locate()) for f in importlib.metadata.files("shapely") if f.name == "LICENSE_GEOS")
-    return "GEOS (Shapely.libs/geos*.dll)", v, "LGPL-2.1-only", f"https://github.com/libgeos/geos/tree/{v}", [text]
+    from cryptography.hazmat.backends.openssl.backend import backend
+    geos, tcl = shapely.geos_version_string, tkinter.Tcl().eval("info patchlevel")
+    geos_text = next(read(f.locate()) for f in importlib.metadata.files("shapely") if f.name == "LICENSE_GEOS")
+    yield "GEOS (Shapely.libs/geos*.dll)", geos, "LGPL-2.1-only", f"https://github.com/libgeos/geos/tree/{geos}", [geos_text]
+    yield ("Tcl/Tk (tcl86t.dll, tk86t.dll)", tcl, "TCL", "https://www.tcl-lang.org/software/tcltk/",
+           [read(Path(sys.base_prefix) / "tcl" / "tk8.6" / "license.terms")])
+    for where, text in (("libcrypto-3.dll, libssl-3.dll", ssl.OPENSSL_VERSION), ("in cryptography", backend.openssl_version_text())):
+        v = text.split()[1]
+        yield f"OpenSSL ({where})", v, "Apache-2.0", f"https://github.com/openssl/openssl/tree/openssl-{v}", fixed(["openssl"])
 
 
-def rust_parts():
-    tauri = ROOT / "app" / "src-tauri"
-    meta = json.loads(subprocess.run(
-        ["cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", "x86_64-pc-windows-msvc"],
-        cwd=tauri, check=True, stdout=subprocess.PIPE).stdout)
+def cargo(*args):
+    """Runs cargo or rustc in the window's folder, so the same toolchain is used every time."""
+    return subprocess.run(args, cwd=ROOT / "app" / "src-tauri", check=True, stdout=subprocess.PIPE).stdout.decode("utf-8")
+
+
+def linked_crates(manifest):
+    """{(name, version): package} of the crates.io crates linked into the Windows build of this Cargo project."""
+    meta = json.loads(cargo("cargo", "metadata", "--locked", "--format-version", "1",
+                            "--filter-platform", "x86_64-pc-windows-msvc", "--manifest-path", str(manifest)))
     packages = {p["id"]: p for p in meta["packages"]}
     nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
-    root = meta["resolve"]["root"]
-    seen, todo = set(), [root]
+    seen, todo = set(), list(meta["workspace_members"])
     while todo:
         i = todo.pop()
-        if i not in seen:
-            seen.add(i)
-            todo += [d["pkg"] for d in nodes[i]["deps"] if any(k["kind"] is None for k in d["dep_kinds"])]
-    for p in (packages[i] for i in seen - {root}):
-        folder = Path(p["manifest_path"]).parent
-        texts = [read(f) for f in sorted(folder.iterdir()) if f.is_file() and LICENSE_FILE.match(f.name)]
-        yield p["name"], p["version"], p["license"], f"https://crates.io/crates/{p['name']}/{p['version']}", texts
-    out = subprocess.run(["rustc", "--print", "sysroot"], cwd=tauri, check=True, stdout=subprocess.PIPE, text=True).stdout
-    version = subprocess.run(["rustc", "--version"], cwd=tauri, check=True, stdout=subprocess.PIPE, text=True).stdout.split()[1]
-    page = read(Path(out.strip()) / "share" / "doc" / "rust" / "COPYRIGHT-library.html")
+        if i in seen or any("proc-macro" in t["kind"] for t in packages[i]["targets"]):  # macros run at build time only
+            continue
+        seen.add(i)
+        todo += [d["pkg"] for d in nodes[i]["deps"] if any(k["kind"] is None for k in d["dep_kinds"])]
+    return {(packages[i]["name"], packages[i]["version"]): packages[i] for i in seen if packages[i]["source"]}
+
+
+def extension_crates(work):
+    """Crates linked into the Rust extensions of the bundled Python packages. The wheels do not name them."""
+    bundled, crates = bundled_files(work), {}
+    for d in importlib.metadata.distributions():
+        named = set()
+        for f in d.files or []:
+            if f.suffix == ".pyd" and key(d.locate_file(f)) in bundled:
+                named |= {(n.decode(), v.decode()) for n, v in CRATE_PATH.findall(d.locate_file(f).read_bytes())}
+        if not named:
+            continue
+        with urllib.request.urlopen(f"https://pypi.org/pypi/{d.name}/{d.version}/json", timeout=60) as r:
+            sdist = next((u for u in json.load(r)["urls"] if u["packagetype"] == "sdist"), None)
+        if not sdist:
+            die(f"{d.name} {d.version} contains Rust crates but has no source archive on PyPI")
+        with urllib.request.urlopen(sdist["url"], timeout=60) as r:
+            data = r.read()
+        if hashlib.sha256(data).hexdigest() != sdist["digests"]["sha256"]:
+            die(f"wrong checksum: {sdist['url']}")
+        with tempfile.TemporaryDirectory() as tmp:
+            with tarfile.open(fileobj=io.BytesIO(data)) as t:
+                t.extractall(tmp, filter="data")
+            found = {}
+            for lock in Path(tmp).rglob("Cargo.lock"):
+                found |= linked_crates(lock.parent / "Cargo.toml")
+        if named - found.keys():
+            die(f"crates in {d.name} but not in its source archive: {sorted(named - found.keys())}")
+        crates |= found
+    return crates
+
+
+def rust_parts(work):
+    crates = linked_crates(ROOT / "app" / "src-tauri" / "Cargo.toml") | extension_crates(work)
+    for (name, version), p in crates.items():
+        yield name, version, p["license"], f"https://crates.io/crates/{name}/{version}", license_texts(Path(p["manifest_path"]).parent)
+    version = cargo("rustc", "--version").split()[1]
+    page = read(Path(cargo("rustc", "--print", "sysroot").strip()) / "share" / "doc" / "rust" / "COPYRIGHT-library.html")
     page = html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"(?s)<(style|head)\b.*?</\1>", "", page)))
     yield "Rust standard library", version, "MIT OR Apache-2.0", f"https://github.com/rust-lang/rust/tree/{version}", [page]
 
 
 def npm_parts():
     app = ROOT / "app"
-    for path, p in json.loads(read(app / "package-lock.json"))["packages"].items():
-        if path and not p.get("dev"):
-            name = path.split("node_modules/")[-1]
-            texts = [read(f) for f in sorted((app / path).iterdir()) if f.is_file() and LICENSE_FILE.match(f.name)]
-            yield name, p["version"], p["license"], f"https://www.npmjs.com/package/{name}/v/{p['version']}", texts
+    lock = json.loads(read(app / "package-lock.json"))["packages"]
+    for path in [p for p, v in lock.items() if p and not v.get("dev")] + ["node_modules/vite"]:
+        p = json.loads(read(app / path / "package.json"))  # what is installed is what gets bundled
+        yield p["name"], p["version"], p["license"], f"https://www.npmjs.com/package/{p['name']}/v/{p['version']}", license_texts(app / path)
 
 
 def main():
     work, out = Path(sys.argv[1]), Path(sys.argv[2])
     groups = [
-        ("Python and its packages (engine folder)", [*python_parts(work), geos_part()]),
+        ("Python and its packages (engine folder)", [*python_parts(work), *versioned_parts()]),
         ("Libraries inside those packages and the installer", [(n, "", lic, src, fixed(t)) for n, lic, src, t in FIXED]),
-        ("Rust crates (window)", list(rust_parts())),
+        ("Rust crates (window and Python packages)", list(rust_parts(work))),
         ("npm packages (window)", list(npm_parts())),
     ]
     numbers, lines, missing = {}, [], []
     for title, parts in groups:
         lines += ["", f"== {title}: {len(parts)}", ""]
         for name, version, lic, source, texts in sorted(parts, key=lambda p: p[0].lower()):
-            texts = texts or fixed(NO_FILE.get(name, []))
+            texts = [t for t in texts if t.strip()] or fixed(NO_FILE.get(name, []))
             if not texts or not lic:
                 missing.append(f"{name} {version}")
             refs = []
