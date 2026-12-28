@@ -97,6 +97,11 @@ jobs:
     permissions:
       contents: write # to create the release
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
       - uses: actions/download-artifact@v8
         with:
           pattern: LocalOCR-*
@@ -115,12 +120,14 @@ jobs:
           TAG: ${{ needs.check.outputs.tag }}
           COMMIT: ${{ needs.check.outputs.commit }}
         run: |
+          python3 scripts/release.py check "$TAG" # again: the branch may have changed since, above all in a later re-run
           (cd packages && sha256sum -c ../out/*.sha256)
           if [ "$(gh api "repos/$GH_REPO/commits/tags/$TAG" --jq .sha)" != "$COMMIT" ]; then
             echo "::error::The tag $TAG was moved during the build"
             exit 1
           fi
-          if gh release view "$TAG" > /dev/null 2>&1; then
+          existing=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name == env.TAG) | .id') # drafts too
+          if [ -n "$existing" ]; then
             echo "::error::There is already a release or a draft for $TAG. Delete the draft first, then run this job again."
             exit 1
           fi

@@ -21,7 +21,7 @@ def repo(tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     for who in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{who}_NAME", "test")
-        monkeypatch.setenv(f"GIT_{who}_EMAIL", "test@example.invalid")
+        monkeypatch.setenv(f"GIT_{who}_EMAIL", "test")
     work = tmp_path / "work"
     for name in release.PLACES:
         (work / name).parent.mkdir(parents=True, exist_ok=True)
@@ -81,7 +81,7 @@ def test_set_version_changes_only_the_version_lines(repo):
     assert changed == 6
 
 
-@pytest.mark.parametrize("bad", ["v0.5.2", "0.5", "0.5.2-rc1", "0.05.2", "0.5.1", "0.4.9", ""])
+@pytest.mark.parametrize("bad", ["v0.5.2", "0.5", "0.5.2-rc1", "0.05.2", "0.5.1", "0.4.9", "0.5.٣", ""])
 def test_set_version_refuses(repo, bad):
     with pytest.raises(SystemExit):
         release.main(["version", bad])
@@ -138,6 +138,13 @@ def test_check_stops_when_one_place_differs(repo, name, count):
         (repo / name).write_bytes((text[:at] + "9" + text[at + 1:]).encode())
         with pytest.raises(SystemExit, match="9.5.1"):
             release.main(["check", "v0.5.1"])
+
+
+def test_check_reads_the_top_version_of_a_json_file(repo):
+    git("push", "-q", "origin", "main:release/0.5")
+    (repo / "app/package.json").write_text('{"version": "0.5.2", "other": {\n  "version": "0.5.1"\n}}', encoding="utf-8")
+    with pytest.raises(SystemExit, match="0.5.2"):
+        release.main(["check", "v0.5.1"])
 
 
 def test_any_branch_skips_only_the_branch(repo, capsys):

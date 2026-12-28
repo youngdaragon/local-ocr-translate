@@ -38,7 +38,7 @@
    gh workflow run release.yml --ref release/0.6 -f tag=v0.6.0
    ```
 
-5. **태그**: 브랜치 끝 커밋에 답니다.
+5. **태그**: 브랜치 끝 커밋에 답니다. 워크플로가 도는 동안에는 태그를 옮기지 않습니다.
 
    ```
    git tag v0.6.0 release/0.6
@@ -61,9 +61,9 @@ release 브랜치에서 고친 버그는 main 에도 넣습니다. 빠뜨리면 
 ```
 git fetch origin
 git log --oneline --cherry-pick --right-only --no-merges origin/main...origin/release/0.6
-git switch --no-track -c backport-0.6 origin/main
+git switch --no-track -c backport-0.6.0 origin/main
 git cherry-pick -x <커밋> <커밋>
-git push -u origin backport-0.6
+git push -u origin backport-0.6.0
 ```
 
 두 번째 명령은 release 브랜치에만 있는 커밋을 보여 줍니다. 충돌을 고쳐서 넣은 커밋은 계속 나올 수 있습니다. 오래된 커밋부터 순서대로 적고, main 으로 PR 을 열어 병합합니다.
@@ -82,7 +82,7 @@ git pull --ff-only
 
 1. 버그를 고쳐 커밋합니다. main 에서 이미 고쳤다면 `git cherry-pick -x <커밋>` 으로 가져옵니다.
 2. `python scripts/release.py version 0.6.1` 로 버전을 올리고 커밋합니다.
-3. 위 3~8번을 `v0.6.1` 로 합니다.
+3. 위 3~8번을 `v0.6.1` 로 합니다. main 에 넣을 때 쓰는 브랜치 이름도 `backport-0.6.1` 로 바꿉니다.
 
 ## 실패했을 때
 
