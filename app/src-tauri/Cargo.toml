@@ -1,6 +1,6 @@
 [package]
 name = "local-ocr-app"
-version = "0.5.1"
+version = "0.6.0"
 description = "Local-only OCR window (Tauri); the OCR engine is the Python local_ocr package"
 edition = "2021"
 rust-version = "1.93"
