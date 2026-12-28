@@ -133,6 +133,7 @@ jobs:
 
       - name: Start the packaged engine
         run: |
+          set -o pipefail
           engine="$APP_DIR/usr/lib/LocalOCR/engine/local-ocr-engine"
           "$engine" direction testdata/synth/images/en_comic_arial__clean.png | tee direction.json
           grep -q '"direction": "horizontal"' direction.json
