@@ -22,7 +22,7 @@
 
 ## Linux
 
-Windows 의 `.bat` 자리에 `.sh` 를 씁니다. Python 3.11(`python3.11`)이 필요하고, 이 문서의 `.venv\Scripts\python` 은 `.venv/bin/python` 으로 바꿔 읽으세요. PP-OCRv5 모델 폴더는 `~/.paddlex/official_models` 입니다.
+Windows 의 `.bat` 자리에 `.sh` 를 씁니다. Python 3.11(`python3.11`)이 필요하고, 이 문서의 `.venv\Scripts\python` 은 `.venv/bin/python` 으로, 경로의 `\` 는 `/` 로 바꿔 읽으세요. PP-OCRv5 모델 폴더는 `~/.paddlex/official_models` 입니다.
 
 | 스크립트 | 하는 일 |
 |---|---|

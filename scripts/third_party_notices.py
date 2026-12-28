@@ -150,6 +150,8 @@ APPIMAGE_INTRO = """
 This AppImage also contains libraries of the Linux distribution it was built on ("System packages" below). The build
 changed two things in them: the library search path (rpath), and in WebKitGTK the path /usr, which became ././ . Your own
 version of a library goes into the folder that "LocalOCR_*.AppImage --appimage-extract" writes; start AppRun there.
+libfuse is not in that folder but inside the AppImage runtime, the first part of the file. To use your own version, build
+https://github.com/AppImage/type2-runtime with it and pack the folder again: appimagetool --runtime-file RUNTIME FOLDER
 """
 
 
@@ -287,8 +289,9 @@ def appdir_system_packages(appdir):
                 or f.name in ("gschemas.compiled", "immodules.cache", "loaders.cache", "giomodule.cache")):  # made by this build
             continue
         real = (f"/{rel}", f"/{rel}".replace("/usr/lib/", "/usr/lib/x86_64-linux-gnu/", 1))
-        same = {package for path, package in by_name.get(f.name, ()) if path in real
-                or "/lib/" in path and ".so" in f.name}
+        found = by_name.get(f.name, ())
+        same = {package for path, package in found if path in real} \
+            or {package for path, package in found if "/lib/" in path and ".so" in f.name}  # linuxdeploy moves libraries up
         names |= same
         if not same:
             unknown.append(rel)

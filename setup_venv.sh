@@ -17,5 +17,9 @@ if [ ! -e .venv ]; then
   fi
   "$python" -m venv .venv
 fi
+if ! .venv/bin/python -c 'import sys; sys.exit(sys.version_info[:2] != (3, 11))'; then
+  echo "[error] .venv must use Python 3.11. Install Python 3.11, delete the .venv folder, and run again." >&2
+  exit 1
+fi
 .venv/bin/python -m pip install --disable-pip-version-check -r requirements.txt
 echo ok > .venv/.ready

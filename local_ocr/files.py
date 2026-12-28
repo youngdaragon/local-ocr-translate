@@ -69,16 +69,16 @@ NETWORK_FS = {
 
 def on_network_mount(path, mountinfo="/proc/self/mountinfo"):
     """Whether the mount that holds path (absolute, without '..') is a network one. Opens nothing but the mount list."""
-    depth, kind = 0, ""
+    kind = ""
     with open(mountinfo, encoding="utf-8", errors="surrogateescape") as f:
         for line in f:
             left, _, right = line.partition(" - ")
             at = left.split(" ")[4]
             for code, char in (("\\040", " "), ("\\011", "\t"), ("\\012", "\n"), ("\\134", "\\")):
                 at = at.replace(code, char)
-            # the deepest mount point wins, and of two on the same one the later
-            if (path == at or path.startswith(at.rstrip("/") + "/")) and len(at) >= depth:
-                depth, kind = len(at), right.split(" ")[0]
+            # a later mount lies on top of the earlier ones, so the last one that holds the path counts
+            if path == at or path.startswith(at.rstrip("/") + "/"):
+                kind = right.split(" ")[0]
     return kind in NETWORK_FS
 
 
@@ -90,7 +90,8 @@ def network_path_reason(path):
     # resolves to the share. realpath opens the path, so it only runs on paths that are already known to be local.
     for p in (os.path.abspath(path), None):
         if p is None:
-            p = os.path.realpath(os.path.abspath(path))
+            # on Linux abspath would drop "link/.." before the link is followed
+            p = os.path.realpath(os.path.abspath(path) if sys.platform == "win32" else path)
         if p.upper().startswith("\\\\?\\UNC\\") or (p.startswith("\\\\") and not p.startswith("\\\\?\\")):
             return f"네트워크 공유 경로다: {path}"
         drive = os.path.splitdrive(p[4:] if p.startswith("\\\\?\\") else p)[0]

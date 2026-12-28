@@ -112,6 +112,7 @@ jobs:
             echo "APP=/usr/bin/local-ocr-app" >> "$GITHUB_ENV"
             echo "APP_DIR=" >> "$GITHUB_ENV"
           else
+            sudo apt-get install -y --no-install-recommends libegl1 libgl1 # README: not in the AppImage
             chmod +x package/*.AppImage
             ./package/*.AppImage --appimage-extract > /dev/null
             echo "APP=$(echo $PWD/package/*.AppImage)" >> "$GITHUB_ENV"

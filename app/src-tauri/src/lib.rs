@@ -19,12 +19,19 @@ fn engine_cmd(app: &AppHandle) -> Result<EngineCmd, String> {
     engine::resolve_engine(res.as_deref(), &repo)
 }
 
+/// The folder the user started the app from. An AppImage changes to its own folder first and leaves the user's in OWD.
+fn start_dir() -> PathBuf {
+    #[cfg(target_os = "linux")]
+    if let (Some(dir), Some(_)) = (std::env::var_os("OWD"), std::env::var_os("APPDIR")) {
+        return dir.into();
+    }
+    std::env::current_dir().unwrap_or_default()
+}
+
 /// Files or folders given on the command line (dropped onto the exe), added when the window opens.
 #[tauri::command]
 fn initial_paths() -> Vec<String> {
-    // an AppImage starts in its own folder; OWD is the one the user started it from
-    let cwd = std::env::var_os("OWD").filter(|_| std::env::var_os("APPDIR").is_some()).map(PathBuf::from);
-    paths::path_args(std::env::args(), &cwd.unwrap_or_else(|| std::env::current_dir().unwrap_or_default()))
+    paths::path_args(std::env::args(), &start_dir())
 }
 
 #[tauri::command]
@@ -86,6 +93,12 @@ pub fn run() {
             std::process::exit(1);
         }
     }
+    // the single-instance plugin hands the current folder to the first window; WebKitGTK in an AppImage needs the
+    // AppImage's own folder again when the window is made
+    #[cfg(target_os = "linux")]
+    let own_dir = std::env::current_dir();
+    #[cfg(target_os = "linux")]
+    let _ = std::env::set_current_dir(start_dir());
     tauri::Builder::default()
         // one window at a time: two would send two models to the GPU. A second start hands its paths to the first.
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
@@ -102,7 +115,9 @@ pub fn run() {
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![initial_paths, expand_paths, check, job::start_job, job::start_translate,
             job::stop_job, paths::read_image, paths::reveal])
-        .setup(|app| {
+        .setup(move |app| {
+            #[cfg(target_os = "linux")]
+            std::env::set_current_dir(own_dir?)?;
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
             #[cfg(target_os = "linux")]
             let window = if tauri::is_dev() { window } else { window.proxy_url(Url::parse(offline::DEAD_PROXY)?) };
