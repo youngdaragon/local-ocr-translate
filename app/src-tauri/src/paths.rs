@@ -58,16 +58,23 @@ fn on_network_mount(p: &Path, mounts: &str) -> bool {
             full.push(c);
         }
     }
-    let mut network = false;
-    for line in mounts.lines() {
-        // "36 35 98:0 /root /mount/point rw,noatime master:1 - ext4 /dev/sda1 rw"; a space in a path is \040
-        let Some((left, right)) = line.split_once(" - ") else { continue };
-        let (Some(at), Some(kind)) = (left.split(' ').nth(4), right.split(' ').next()) else { continue };
-        let at = at.replace("\\040", " ").replace("\\011", "\t").replace("\\012", "\n").replace("\\134", "\\");
-        // a later mount lies on top of the earlier ones, so the last one that holds the path counts
-        if full.starts_with(&at) {
-            network = NETWORK_FS.contains(&kind);
-        }
+    // "36 35 98:0 /root /mount/point rw,noatime master:1 - ext4 /dev/sda1 rw": own number, number of the mount it lies
+    // on, ..., mount point (a space in it is \040), ..., type
+    let mounts: Vec<_> = mounts
+        .lines()
+        .filter_map(|line| {
+            let (left, right) = line.split_once(" - ")?;
+            let left: Vec<_> = left.split(' ').collect();
+            let at = left.get(4)?.replace("\\040", " ").replace("\\011", "\t").replace("\\012", "\n").replace("\\134", "\\");
+            Some((left[0], left[1], at, right.split(' ').next()?))
+        })
+        .collect();
+    // from the root mount down, as the kernel looks a path up; the order of the list does not say which one is on top
+    let mut on = mounts.iter().find(|m| m.2 == "/" && !mounts.iter().any(|n| n.0 == m.1));
+    let mut network = true; // no root mount in the list: cannot tell, so refuse
+    while let Some(mount) = on {
+        network = NETWORK_FS.contains(&mount.3);
+        on = mounts.iter().filter(|m| m.1 == mount.0 && m.0 != m.1 && full.starts_with(&m.2)).min_by_key(|m| m.2.len());
     }
     network
 }
@@ -328,12 +335,14 @@ mod tests {
             33 32 8:3 / /net rw - ext4 /dev/sdc1 rw\n\
             34 22 0:52 / /run/user/1000/gvfs rw - fuse.gvfsd-fuse gvfsd-fuse rw\n\
             35 22 8:4 / /srv/disk rw - ext4 /dev/sdd1 rw\n\
-            36 22 0:53 / /srv rw - cifs //nas/srv rw\n";
+            36 22 0:53 / /srv rw - cifs //nas/srv rw\n\
+            37 38 0:54 / /data/moved rw - nfs nas:/y rw\n\
+            38 22 8:5 / /data rw - ext4 /dev/sde1 rw\n";
         for p in ["/mnt/nas share/a.png", "/home/../mnt/nas share", "/run/user/1000/gvfs/smb-share:server=x/a.png",
-            "/srv/disk/a.png"] {
+            "/srv/disk/a.png", "/data/moved/a.png"] {
             assert!(on_network_mount(Path::new(p), mounts), "{p}");
         }
-        for p in ["/home/me/a.png", "/mnt/nas share/disk/a.png", "/mnt/nas share2/a.png", "/net/a.png", "/"] {
+        for p in ["/home/me/a.png", "/mnt/nas share/disk/a.png", "/mnt/nas share2/a.png", "/net/a.png", "/data/a.png", "/"] {
             assert!(!on_network_mount(Path::new(p), mounts), "{p}");
         }
     }

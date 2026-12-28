@@ -69,17 +69,23 @@ NETWORK_FS = {
 
 def on_network_mount(path, mountinfo="/proc/self/mountinfo"):
     """Whether the mount that holds path (absolute, without '..') is a network one. Opens nothing but the mount list."""
-    kind = ""
+    mounts = []
     with open(mountinfo, encoding="utf-8", errors="surrogateescape") as f:
         for line in f:
             left, _, right = line.partition(" - ")
-            at = left.split(" ")[4]
+            own, below, _, _, at = left.split(" ")[:5]  # its number, the number of the mount it lies on, the mount point
             for code, char in (("\\040", " "), ("\\011", "\t"), ("\\012", "\n"), ("\\134", "\\")):
                 at = at.replace(code, char)
-            # a later mount lies on top of the earlier ones, so the last one that holds the path counts
-            if path == at or path.startswith(at.rstrip("/") + "/"):
-                kind = right.split(" ")[0]
-    return kind in NETWORK_FS
+            mounts.append((own, below, at, right.split(" ")[0]))
+    # from the root mount down, as the kernel looks a path up; the order of the list does not say which one is on top
+    numbers = {m[0] for m in mounts}
+    on = [m for m in mounts if m[2] == "/" and m[1] not in numbers][:1]
+    network = True  # no root mount in the list: cannot tell, so refuse
+    while on:
+        network = on[0][3] in NETWORK_FS
+        on = sorted((m for m in mounts if m[1] == on[0][0] != m[0] and (path + "/").startswith(m[2].rstrip("/") + "/")),
+                    key=lambda m: len(m[2]))[:1]
+    return network
 
 
 def network_path_reason(path):

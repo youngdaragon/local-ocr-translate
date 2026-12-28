@@ -38,7 +38,12 @@ def wait(what, test, seconds=120):
         if found:
             return found
         time.sleep(0.5)
-    sys.exit(f"[error] not within {seconds} s: {what}")
+    screenshot()
+    sys.exit(f"[error] not within {seconds} s: {what}. Running: {sorted(processes())}")
+
+
+def screenshot():
+    subprocess.run(["import", "-window", "root", str(Path(sys.argv[1]) / "screenshot.png")], check=True)
 
 
 def processes():
@@ -65,9 +70,14 @@ def run(command, during):
         app.wait(30)
 
 
-def check_locks(out):
+def settle():
+    wait("the end of the engine's check", lambda: "local-ocr-engine" not in processes())
     time.sleep(5)  # let the page draw the answer
-    subprocess.run(["import", "-window", "root", str(out / "screenshot.png")], check=True)
+
+
+def check_locks():
+    settle()
+    screenshot()
     seccomp = processes()
     print("Seccomp:", {n: seccomp.get(n) for n in LOCKED})
     if any(seccomp.get(n) != "2" for n in LOCKED):
@@ -90,7 +100,7 @@ def calls(text):
 
 def check_trace(trace):
     program, parent, bad, refused, local = {}, {}, [], 0, 0
-    filtered = False
+    filtered, asking = False, set()
     lines = calls(trace.read_text(errors="replace"))
     for line in lines:  # who started whom; a child's own lines can come before the return of clone()
         pid = line.split()[0]
@@ -118,6 +128,7 @@ def check_trace(trace):
         elif "sa_family=AF_INET" in line and "recv" not in line:
             if re.search(r'inet_addr\("127\.0\.0\.1"\)|"::1"', line):
                 local += 1
+                asking.add(line.split()[0])
             else:
                 bad.append(f"{who}: {line}")
     seen = set(program.values())
@@ -126,8 +137,8 @@ def check_trace(trace):
         sys.exit("[error] network use:\n" + "\n".join(bad[:20]))
     if not local or not {*LOCKED, "local-ocr-engine"} <= seen:
         sys.exit("[error] the trace does not cover the window, WebKit and the engine")
-    engines = {pid for pid, name in program.items() if name == "local-ocr-engine"}
-    if not any(re.match(rf"({'|'.join(engines)}) +\+\+\+ exited with 0 \+\+\+", line) for line in lines):
+    ended = {line.split()[0] for line in lines if line.endswith("+++ exited with 0 +++")}
+    if not asking <= ended:
         sys.exit("[error] the engine did not finish its check without an error")
 
 
@@ -136,10 +147,10 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 11434), Ollama)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    run([program], lambda: check_locks(out))
+    run([program], check_locks)
     trace = out / "strace.txt"
     which = "trace=execve,prctl,clone,clone3,fork,vfork,socket,connect,sendto,sendmsg,sendmmsg"
-    run(["strace", "-f", "-s", "300", "-e", which, "-o", str(trace), sys.argv[-1]], lambda: time.sleep(10))
+    run(["strace", "-f", "-s", "300", "-e", which, "-o", str(trace), sys.argv[-1]], settle)
     check_trace(trace)
 
 

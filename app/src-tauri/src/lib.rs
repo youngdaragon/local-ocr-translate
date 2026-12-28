@@ -96,7 +96,7 @@ pub fn run() {
     // the single-instance plugin hands the current folder to the first window; WebKitGTK in an AppImage needs the
     // AppImage's own folder again when the window is made
     #[cfg(target_os = "linux")]
-    let own_dir = std::env::current_dir();
+    let own_dir = std::env::current_dir().ok();
     #[cfg(target_os = "linux")]
     let _ = std::env::set_current_dir(start_dir());
     tauri::Builder::default()
@@ -117,7 +117,9 @@ pub fn run() {
             job::stop_job, paths::read_image, paths::reveal])
         .setup(move |app| {
             #[cfg(target_os = "linux")]
-            std::env::set_current_dir(own_dir?)?;
+            if let Some(dir) = own_dir {
+                std::env::set_current_dir(dir)?;
+            }
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
             #[cfg(target_os = "linux")]
             let window = if tauri::is_dev() { window } else { window.proxy_url(Url::parse(offline::DEAD_PROXY)?) };
