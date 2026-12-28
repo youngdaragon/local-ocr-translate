@@ -91,7 +91,7 @@ You may modify the LGPL libraries for your own use, reverse engineer this progra
 with your version. Replace the library's files in the engine\\_internal folder of the installed program. The Python
 modules of python-bidi and crc32c are inside local-ocr-engine.exe instead: install your version in .venv and build the
 program again from its source with scripts\\build_tauri.bat. The notice step in that script looks up versions published on
-PyPI; for your own copy with an unpublished version, leave that step out and keep the THIRD_PARTY_NOTICES.txt you have.
+PyPI; for your own copy with an unpublished version, leave that step out and put this file in the build folder.
 
 Microsoft Visual C++ and Universal C runtime files (msvcp140*.dll, vcruntime140*.dll, vcomp140.dll, ucrtbase.dll,
 api-ms-win-*.dll) are Microsoft Distributable Code, under the terms quoted in the Python license below.
