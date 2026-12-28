@@ -1,7 +1,9 @@
 """Minimal client for a local Ollama server (http.client: no proxy, no redirects, loopback address only)."""
+import contextlib
 import http.client
 import json
 import socket
+import sys
 import threading
 import time
 from urllib.parse import urlsplit
@@ -122,6 +124,9 @@ class OllamaClient:
                     try:
                         sock = holder.get("sock") or conn.sock
                         if sock is not None:
+                            if sys.platform != "win32":  # on Linux only shutdown() wakes a blocked recv
+                                with contextlib.suppress(OSError):
+                                    sock.shutdown(socket.SHUT_RDWR)
                             # shutdown() does not wake a blocked recv on Windows; closing the OS handle does.
                             # detach() first: the response's file object keeps the Python socket from really closing.
                             socket.socket(fileno=sock.detach()).close()

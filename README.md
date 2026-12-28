@@ -1,6 +1,6 @@
 # local-ocr-translate
 
-**외국어 이미지를 넣으면 글을 읽고(OCR) 한국어로 번역해 주는 Windows 데스크톱 앱입니다.** 읽기와 번역 모두 내 PC 안의 모델로 하며, 앱은 이미지와 글을 이 PC 에서 도는 Ollama 에만 넘깁니다.
+**외국어 이미지를 넣으면 글을 읽고(OCR) 한국어로 번역해 주는 Windows·Linux 데스크톱 앱입니다.** 읽기와 번역 모두 내 PC 안의 모델로 하며, 앱은 이미지와 글을 이 PC 에서 도는 Ollama 에만 넘깁니다.
 
 - **읽기부터 번역까지 한 번에**: "읽은 뒤 바로 번역"을 켜면 이미지에서 읽은 글을 이어서 한국어로 옮깁니다. 이미 읽은 글만 따로 번역할 수도 있습니다.
 - **번역하는 언어**: 영어, 일본어, 중국어, 프랑스어, 포르투갈어, 이탈리아어, 그리스어, 러시아어, 아랍어, 태국어, 힌디어로 시험했습니다. 스페인어와 독일어도 가려내지만 번역 품질은 재지 않았습니다. 방향은 외국어 → 한국어 하나이고, [언어마다 품질 차이](#한계)가 있습니다.
@@ -13,7 +13,7 @@
 
 ## 필요한 것
 
-- Windows 10/11 (Windows 11 에서 확인), [Python 3.11](https://www.python.org), [Ollama](https://ollama.com)
+- Windows 10/11 (Windows 11 에서 확인) 또는 Linux(x86_64, [아래](#linux)), [Python 3.11](https://www.python.org), [Ollama](https://ollama.com)
 - NVIDIA GPU, VRAM 8GB 기준으로 만들었습니다. 기본 번역 모델은 VRAM 과 RAM 을 합쳐 약 20GB 를 씁니다.
 - 번역까지 되는 창(Tauri)은 직접 빌드합니다. WebView2 런타임(Windows 11 기본 포함), Rust 1.93 이상, Node.js 22.22.2 이상(22.x) 또는 24.15 이상(24.x) 또는 26 이상, MSVC 빌드 도구
 
@@ -32,6 +32,21 @@
    차례로 세로 글 읽기, 가로 글 읽기, 번역 기본(19GB), 번역 "빠르게"용입니다.
 3. `scripts\build_tauri.bat` 을 실행해 설치 파일을 만들고 설치합니다. 설치하지 않고 바로 열려면 `run_tauri.bat` 을 씁니다. 처음에는 필요한 패키지를 받습니다. 직접 빌드하지 않으려면 [GitHub 에서 빌드한 설치 파일](#github-에서-빌드한-설치-파일)을 받습니다.
 4. (선택) 모델이 같은 말을 반복할 때 대신 읽을 [PP-OCRv5 모델](docs/usage.md#pp-ocrv5-모델-선택)을 받습니다.
+
+### Linux
+
+Ubuntu 24.04 이상, Debian 13 이상처럼 glibc 2.39 이상인 x86_64 배포판용입니다. GitHub 의 Ubuntu 24.04 실행기에서 창과 엔진이 뜨는 것까지 확인했고, 실제 Linux PC 와 GPU 에서는 아직 확인하지 않았습니다.
+
+1. GitHub 에 로그인하고 [Linux packages 실행 목록](https://github.com/youngdaragon/local-ocr-translate/actions/workflows/build-linux.yml)에서 성공한 실행을 열어 `LocalOCR-linux-deb` 나 `LocalOCR-linux-appimage` 를 받고 압축을 풉니다.
+2. deb 는 설치한 뒤 앱 목록에서 LocalOCR 을 열고, AppImage 는 바로 실행합니다.
+
+   ```
+   sudo apt install ./LocalOCR_*_amd64.deb
+   chmod +x LocalOCR_*.AppImage && ./LocalOCR_*.AppImage
+   ```
+3. Ollama 와 모델은 위 2번과 같이 따로 받습니다.
+
+직접 빌드하거나 명령줄로 쓰는 방법은 [사용법의 Linux](docs/usage.md#linux)에 있습니다.
 
 ## 사용
 
