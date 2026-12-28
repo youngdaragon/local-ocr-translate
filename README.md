@@ -30,7 +30,7 @@
    ```
 
    차례로 세로 글 읽기, 가로 글 읽기, 번역 기본(19GB), 번역 "빠르게"용입니다.
-3. `scripts\build_tauri.bat` 을 실행해 설치 파일을 만들고 설치합니다. 설치하지 않고 바로 열려면 `run_tauri.bat` 을 씁니다. 처음에는 필요한 패키지를 받습니다.
+3. `scripts\build_tauri.bat` 을 실행해 설치 파일을 만들고 설치합니다. 설치하지 않고 바로 열려면 `run_tauri.bat` 을 씁니다. 처음에는 필요한 패키지를 받습니다. 직접 빌드하지 않으려면 [GitHub 에서 빌드한 설치 파일](#github-에서-빌드한-설치-파일)을 받습니다.
 4. (선택) 모델이 같은 말을 반복할 때 대신 읽을 [PP-OCRv5 모델](docs/usage.md#pp-ocrv5-모델-선택)을 받습니다.
 
 ## 사용
@@ -73,6 +73,15 @@ cd src-tauri && cargo test
 ```
 
 시험에는 모델이 필요 없습니다. 파일별 역할은 [코드 구조](docs/design.md#코드)에 있습니다.
+
+### GitHub 에서 빌드한 설치 파일
+
+main 에 push 하거나 PR 을 열면 GitHub Actions 가 `scripts\build_tauri.bat` 으로 설치 파일을 만들고 시험을 돌립니다. 저장소 관리자는 **Actions → Windows installer → Run workflow** 로 직접 돌릴 수도 있습니다.
+
+1. GitHub 에 로그인하고 [Windows installer 실행 목록](https://github.com/youngdaragon/local-ocr-translate/actions/workflows/build-windows.yml)에서 성공한 실행을 엽니다. main 브랜치의 실행을 권합니다.
+2. 아래쪽 **Artifacts** 에서 `LocalOCR-windows-setup` 을 받아 압축을 풀고 `LocalOCR_*_x64-setup.exe` 를 실행합니다. 받을 수 있는 기간은 90일입니다.
+
+코드 서명을 하지 않아 Windows 가 경고를 띄울 수 있습니다. 모델은 들어 있지 않으니 위 [설치](#설치)의 2번대로 따로 받습니다.
 
 ## 라이선스
 

@@ -1,0 +1,78 @@
+# Builds the Windows installer the same way as a local build: it runs scripts\build_tauri.bat
+# (PyInstaller engine -> Tauri window -> NSIS setup.exe) and uploads the setup.exe as a run artifact.
+# No secrets, no code signing, no OCR models: the tests below use fakes, and the one test that needs models skips itself.
+name: Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      RUSTUP_TOOLCHAIN: "1.93" # rust-version in app/src-tauri/Cargo.toml
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11" # checked by setup_venv.bat
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26" # one of the versions in README
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install Rust
+        run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: app/src-tauri
+
+      # stdin from nul: the script ends with "pause" when it fails.
+      - name: Build the installer
+        shell: cmd
+        run: call scripts\build_tauri.bat <nul
+
+      - name: Start the packaged engine
+        shell: cmd
+        run: build\engine\local-ocr-engine\local-ocr-engine.exe direction testdata\synth\images\en_comic_arial__clean.png
+
+      # After the build, so the test packages cannot end up in the PyInstaller folder.
+      - name: Engine tests
+        shell: cmd
+        run: |
+          .venv\Scripts\python.exe -X utf8 -m pip install --disable-pip-version-check -r requirements-dev.txt || exit /b 1
+          .venv\Scripts\python.exe -m pytest -q -rs
+
+      - name: Window tests (screen)
+        working-directory: app
+        run: npm test
+
+      - name: Window tests (Rust)
+        working-directory: app/src-tauri
+        run: cargo test --locked
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LocalOCR-windows-setup
+          path: app/src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          compression-level: 0 # the installer is already compressed
