@@ -22,7 +22,25 @@ done
 "$python" -m PyInstaller --noconfirm --clean --onedir --console --name local-ocr-engine \
   --distpath build/engine --workpath build/engine-work --specpath build \
   --exclude-module PySide6 --exclude-module shiboken6 \
+  --exclude-module readline --exclude-module dbm --exclude-module _dbm --exclude-module _gdbm \
   --paths "$root" "${paddle_args[@]}" scripts/engine_main.py
+# (readline and dbm would bring GNU Readline and GDBM, which are GPL. The engine does not use them.)
+
+# For the AppImage: GTK's image library needs libtiff, and the distribution's libtiff needs JBIG-KIT, which is GPL.
+# So libtiff is built here without the optional formats. The window shows no TIFF; the engine reads it with Pillow.
+tiff=tiff-4.7.2 # also named in scripts/third_party_notices.py
+mkdir -p build/libtiff
+"$python" -c 'import sys, urllib.request; urllib.request.urlretrieve(*sys.argv[1:])' \
+  "https://download.osgeo.org/libtiff/$tiff.tar.xz" "build/libtiff/$tiff.tar.xz"
+echo "4996f0c4f93094719b1ca5c6279b20e588773ba8a247533e486416fb662ddb88  build/libtiff/$tiff.tar.xz" | sha256sum -c -
+tar -xJf "build/libtiff/$tiff.tar.xz" -C build/libtiff
+(
+  cd "build/libtiff/$tiff"
+  ./configure --quiet --disable-static --disable-jbig --disable-jpeg --disable-old-jpeg --disable-lerc --disable-lzma \
+    --disable-zstd --disable-webp --disable-libdeflate
+  make -s -j"$(nproc)" -C port
+  make -s -j"$(nproc)" -C libtiff
+)
 
 cd app
 [ -d node_modules ] || npm ci
@@ -34,7 +52,7 @@ npx tauri bundle --bundles deb --config src-tauri/tauri.bundle.json
 
 # linuxdeploy rewrites every library it finds in the AppDir, which would change the engine's. So the AppImage is made
 # without the engine first, then packed again with the engine and with the notices of the libraries linuxdeploy added.
-npx tauri bundle --bundles appimage
+LD_LIBRARY_PATH="$root/build/libtiff/$tiff/libtiff/.libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" npx tauri bundle --bundles appimage
 cd src-tauri/target/release/bundle/appimage
 resources=LocalOCR.AppDir/usr/lib/LocalOCR
 mkdir -p "$resources"
