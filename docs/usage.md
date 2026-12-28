@@ -29,7 +29,7 @@ Windows 의 `.bat` 자리에 `.sh` 를 씁니다. Python 3.11(`python3.11`)이 �
 | `./setup_venv.sh` | `.venv` 를 만들고 패키지를 받습니다. 명령줄만 쓰면 이것으로 충분합니다. |
 | `./run.sh` | 읽기만 되는 이전 창을 엽니다. |
 | `./run_tauri.sh` | 새 창을 개발용으로 엽니다. 설치본의 네트워크 차단(seccomp)은 걸리지 않습니다. |
-| `scripts/build_tauri.sh` | deb 와 AppImage 를 `app/src-tauri/target/release/bundle/` 에 만듭니다(Ubuntu·Debian). |
+| `scripts/build_tauri.sh` | deb 와 AppImage 를 `app/src-tauri/target/release/bundle/` 에 만듭니다(Ubuntu·Debian). Ubuntu 24.04 에서만 확인했습니다. GTK 구성이 다른 배포판에서는 AppImage 단계에서 멈출 수 있습니다. |
 
 새 창을 열거나 빌드하려면 Rust, Node.js 와 다음 패키지가 필요합니다.
 
