@@ -1,8 +1,11 @@
 """Inputs, output names and the network-path rule."""
 import os
+import sys
 
+import pytest
 from helpers import H, V
 
+from local_ocr import files
 from local_ocr.files import expand_inputs, network_path_reason, on_network_mount, unique_path
 from local_ocr.ollama import cloud_name
 
@@ -25,10 +28,22 @@ def test_network_mounts_are_recognised(tmp_path):
                  "30 22 0:50 / /mnt/nas\\040share rw - nfs4 nas:/x rw\n"
                  "31 30 8:2 / /mnt/nas\\040share/disk rw - ext4 /dev/sdb1 rw\n"
                  "32 22 0:51 / /net rw - autofs systemd-1 rw\n"
-                 "33 32 8:3 / /net rw - ext4 /dev/sdc1 rw\n", encoding="utf-8")
+                 "33 32 8:3 / /net rw - ext4 /dev/sdc1 rw\n"
+                 "35 22 8:4 / /srv/disk rw - ext4 /dev/sdd1 rw\n"
+                 "36 22 0:53 / /srv rw - cifs //nas/srv rw\n", encoding="utf-8")
     assert on_network_mount("/mnt/nas share/a.png", m) and on_network_mount("/mnt/nas share", m)
+    assert on_network_mount("/srv/disk/a", m)  # hidden under a later mount
     for p in ("/home/me", "/mnt/nas share/disk/a", "/mnt/nas share2", "/net/a", "/"):
         assert not on_network_mount(p, m), p
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux paths")
+def test_a_link_followed_by_dotdot_is_checked_where_it_leads(tmp_path, monkeypatch):
+    (tmp_path / "nas" / "deep").mkdir(parents=True)
+    (tmp_path / "link").symlink_to(tmp_path / "nas" / "deep")
+    monkeypatch.setattr(files, "on_network_mount", lambda p: p.startswith(str(tmp_path / "nas")))
+    assert network_path_reason(tmp_path / "link" / ".." / "out")
+    assert not network_path_reason(tmp_path / "out")
 
 
 def test_extended_unc_any_case_and_cloud_names_rejected():

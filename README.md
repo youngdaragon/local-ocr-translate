@@ -38,7 +38,7 @@
 Ubuntu 24.04 이상, Debian 13 이상처럼 glibc 2.39 이상인 x86_64 배포판용입니다. GitHub 의 Ubuntu 24.04 실행기에서 창과 엔진이 뜨는 것까지 확인했고, 실제 Linux PC 와 GPU 에서는 아직 확인하지 않았습니다.
 
 1. GitHub 에 로그인하고 [Linux packages 실행 목록](https://github.com/youngdaragon/local-ocr-translate/actions/workflows/build-linux.yml)에서 성공한 실행을 열어 `LocalOCR-linux-deb` 나 `LocalOCR-linux-appimage` 를 받고 압축을 풉니다.
-2. deb 는 설치한 뒤 앱 목록에서 LocalOCR 을 열고, AppImage 는 바로 실행합니다.
+2. deb 는 설치한 뒤 앱 목록에서 LocalOCR 을 열고, AppImage 는 바로 실행합니다. AppImage 에는 그래픽 드라이버 쪽 라이브러리(`libEGL.so.1`, `libGL.so.1`)가 들어 있지 않습니다. 없다는 오류가 나면 배포판 패키지(Ubuntu·Debian 은 `libegl1`, `libgl1`)를 설치하세요.
 
    ```
    sudo apt install ./LocalOCR_*_amd64.deb

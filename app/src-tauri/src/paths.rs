@@ -27,7 +27,10 @@ fn remote_drive(p: &Path) -> bool {
         }
     }
     #[cfg(target_os = "linux")]
-    return std::fs::read_to_string("/proc/self/mountinfo").is_ok_and(|mounts| on_network_mount(p, &mounts));
+    return match std::fs::read("/proc/self/mountinfo") {
+        Ok(mounts) => on_network_mount(p, &String::from_utf8_lossy(&mounts)),
+        Err(_) => true, // cannot tell, so refuse
+    };
     #[cfg(not(target_os = "linux"))]
     {
         let _ = p;
@@ -55,18 +58,18 @@ fn on_network_mount(p: &Path, mounts: &str) -> bool {
             full.push(c);
         }
     }
-    let mut best = (0, false);
+    let mut network = false;
     for line in mounts.lines() {
         // "36 35 98:0 /root /mount/point rw,noatime master:1 - ext4 /dev/sda1 rw"; a space in a path is \040
         let Some((left, right)) = line.split_once(" - ") else { continue };
         let (Some(at), Some(kind)) = (left.split(' ').nth(4), right.split(' ').next()) else { continue };
         let at = at.replace("\\040", " ").replace("\\011", "\t").replace("\\012", "\n").replace("\\134", "\\");
-        // the deepest mount point wins, and of two on the same one the later
-        if full.starts_with(&at) && at.len() >= best.0 {
-            best = (at.len(), NETWORK_FS.contains(&kind));
+        // a later mount lies on top of the earlier ones, so the last one that holds the path counts
+        if full.starts_with(&at) {
+            network = NETWORK_FS.contains(&kind);
         }
     }
-    best.1
+    network
 }
 
 fn unc(p: &Path) -> bool {
@@ -323,8 +326,11 @@ mod tests {
             31 30 8:2 / /mnt/nas\\040share/disk rw - ext4 /dev/sdb1 rw\n\
             32 22 0:51 / /net rw - autofs systemd-1 rw\n\
             33 32 8:3 / /net rw - ext4 /dev/sdc1 rw\n\
-            34 22 0:52 / /run/user/1000/gvfs rw - fuse.gvfsd-fuse gvfsd-fuse rw\n";
-        for p in ["/mnt/nas share/a.png", "/home/../mnt/nas share", "/run/user/1000/gvfs/smb-share:server=x/a.png"] {
+            34 22 0:52 / /run/user/1000/gvfs rw - fuse.gvfsd-fuse gvfsd-fuse rw\n\
+            35 22 8:4 / /srv/disk rw - ext4 /dev/sdd1 rw\n\
+            36 22 0:53 / /srv rw - cifs //nas/srv rw\n";
+        for p in ["/mnt/nas share/a.png", "/home/../mnt/nas share", "/run/user/1000/gvfs/smb-share:server=x/a.png",
+            "/srv/disk/a.png"] {
             assert!(on_network_mount(Path::new(p), mounts), "{p}");
         }
         for p in ["/home/me/a.png", "/mnt/nas share/disk/a.png", "/mnt/nas share2/a.png", "/net/a.png", "/"] {
