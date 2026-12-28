@@ -61,25 +61,42 @@ impl EngineCmd {
         c.env("PYTHONUTF8", "1").env("PYTHONIOENCODING", "utf-8");
         #[cfg(windows)]
         c.creation_flags(CREATE_NO_WINDOW);
+        #[cfg(target_os = "linux")]
+        if let (Some(appdir), Some(libs)) = (std::env::var_os("APPDIR"), std::env::var_os("LD_LIBRARY_PATH")) {
+            // the engine has its own libraries; those an AppImage brings for the window do not fit it
+            let keep: Vec<_> = std::env::split_paths(&libs).filter(|p| !p.starts_with(&appdir)).collect();
+            c.env("LD_LIBRARY_PATH", std::env::join_paths(keep).unwrap_or_default());
+        }
         c
     }
 }
 
-/// `resource_dir/engine/local-ocr-engine.exe` (installed app) first, then `<repo>/.venv/Scripts/python.exe -m
-/// local_ocr` (development, repo = two folders above this crate).
+fn start(#[allow(unused_mut)] mut cmd: Command) -> std::io::Result<Child> {
+    #[cfg(target_os = "linux")]
+    return crate::offline::spawn(cmd);
+    #[cfg(not(target_os = "linux"))]
+    cmd.spawn()
+}
+
+const ENGINE: &str = if cfg!(windows) { "local-ocr-engine.exe" } else { "local-ocr-engine" };
+const VENV_PYTHON: &str = if cfg!(windows) { ".venv/Scripts/python.exe" } else { ".venv/bin/python" };
+const SETUP: &str = if cfg!(windows) { "setup_venv.bat" } else { "setup_venv.sh" };
+
+/// `resource_dir/engine/local-ocr-engine[.exe]` (installed app) first, then `<repo>/.venv` python `-m local_ocr`
+/// (development, repo = two folders above this crate).
 pub fn resolve_engine(resource_dir: Option<&Path>, repo: &Path) -> Result<EngineCmd, String> {
     if let Some(r) = resource_dir {
-        let exe = r.join("engine").join("local-ocr-engine.exe");
+        let exe = r.join("engine").join(ENGINE);
         if exe.is_file() {
             return Ok(EngineCmd { program: exe, prefix: vec![], cwd: r.join("engine") });
         }
     }
-    let py = repo.join(".venv").join("Scripts").join("python.exe");
+    let py = repo.join(VENV_PYTHON);
     if py.is_file() && repo.join("local_ocr").join("__main__.py").is_file() {
         return Ok(EngineCmd { program: py, prefix: vec!["-m".into(), "local_ocr".into()], cwd: repo.to_path_buf() });
     }
     Err(format!(
-        "OCR 엔진을 찾지 못했다. 설치본이면 engine 폴더가 빠졌고, 개발 중이면 {} 에서 setup_venv.bat 을 먼저 실행하세요.",
+        "OCR 엔진을 찾지 못했다. 설치본이면 engine 폴더가 빠졌고, 개발 중이면 {} 에서 {SETUP} 을 먼저 실행하세요.",
         repo.display()
     ))
 }
@@ -197,7 +214,7 @@ impl Job {
         F: FnOnce(Ended) + Send + 'static,
     {
         cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        let mut child = cmd.spawn()?;
+        let mut child = start(cmd)?;
         let stdout = child.stdout.take().expect("piped");
         let stderr = child.stderr.take().expect("piped");
         let stdin = child.stdin.take();
@@ -315,7 +332,8 @@ pub fn run_unload(cmd: Command) -> Value {
 }
 
 fn run_json(mut cmd: Command, ok_codes: &[i32]) -> Result<Value, String> {
-    let out = cmd.stdin(Stdio::null()).output().map_err(|e| format!("엔진을 실행하지 못했다: {e}"))?;
+    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let out = start(cmd).and_then(Child::wait_with_output).map_err(|e| format!("엔진을 실행하지 못했다: {e}"))?;
     let text = String::from_utf8_lossy(&out.stdout);
     let last = text.lines().rev().find(|l| l.trim_start().starts_with('{'));
     match last.and_then(|l| serde_json::from_str::<Value>(l).ok()) {
@@ -403,14 +421,20 @@ mod tests {
         assert!(!c.contains(&"--out".to_string()));
     }
 
+    fn shell(script: &str) -> Command {
+        let (program, args): (_, &[&str]) =
+            if cfg!(windows) { ("powershell", &["-NoProfile", "-NonInteractive", "-Command"]) } else { ("bash", &["-c"]) };
+        let mut c = Command::new(program);
+        c.args(args).arg(script);
+        c
+    }
+
     #[test]
     fn failed_unload_keeps_the_model_names() {
-        let mut c = Command::new("powershell");
-        c.args(["-NoProfile", "-Command", r#"'{"unloaded":[],"failed":["m:7b"],"error":""}'; exit 1"#]);
+        let print = if cfg!(windows) { "" } else { "echo " };
+        let c = shell(&format!(r#"{print}'{{"unloaded":[],"failed":["m:7b"],"error":""}}'; exit 1"#));
         assert_eq!(run_unload(c)["failed"][0], "m:7b");
-        let mut c = Command::new("powershell");
-        c.args(["-NoProfile", "-Command", "exit 3"]);
-        assert!(!run_unload(c)["error"].as_str().unwrap().is_empty());
+        assert!(!run_unload(shell("exit 3"))["error"].as_str().unwrap().is_empty());
     }
 
     #[test]
@@ -419,30 +443,35 @@ mod tests {
         let res = tmp.join("res");
         let repo = tmp.join("repo");
         std::fs::create_dir_all(res.join("engine")).unwrap();
-        std::fs::create_dir_all(repo.join(".venv/Scripts")).unwrap();
+        std::fs::create_dir_all(repo.join(VENV_PYTHON).parent().unwrap()).unwrap();
         std::fs::create_dir_all(repo.join("local_ocr")).unwrap();
-        std::fs::write(repo.join(".venv/Scripts/python.exe"), b"").unwrap();
+        std::fs::write(repo.join(VENV_PYTHON), b"").unwrap();
         std::fs::write(repo.join("local_ocr/__main__.py"), b"").unwrap();
         let dev = resolve_engine(Some(&res), &repo).unwrap();
         assert_eq!(dev.prefix, vec!["-m", "local_ocr"]);
-        std::fs::write(res.join("engine/local-ocr-engine.exe"), b"").unwrap();
+        std::fs::write(res.join("engine").join(ENGINE), b"").unwrap();
         let bundled = resolve_engine(Some(&res), &repo).unwrap();
-        assert!(bundled.program.ends_with("engine/local-ocr-engine.exe") && bundled.prefix.is_empty());
+        assert!(bundled.program.ends_with(Path::new("engine").join(ENGINE)) && bundled.prefix.is_empty());
         assert!(resolve_engine(None, &tmp.join("nothing")).is_err());
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
-    /// A fake engine in PowerShell: prints a start event, then waits for a stdin line. With `obey` it answers
+    /// A fake engine (PowerShell, or bash on Linux): prints a start event, then waits for a stdin line. With `obey` it answers
     /// `stop` with a done(stopped) event and exits 1; without it, it ignores stdin and sleeps.
     fn fake_engine(obey: bool) -> Command {
+        #[cfg(not(windows))]
+        let script = if obey {
+            r#"echo '{"type":"start","file":"a.png","model":"m","direction":"vertical"}'; echo 'log line from a library'; read -r l; if [ "$l" = stop ]; then echo '{"type":"done","summary":"s.csv","stopped":true,"unload_failed":""}'; exit 1; fi; exit 5"#
+        } else {
+            r#"echo '{"type":"start","file":"a.png","model":"m","direction":"vertical"}'; echo stuck >&2; exec sleep 60"#
+        };
+        #[cfg(windows)]
         let script = if obey {
             r#"[Console]::Out.WriteLine('{"type":"start","file":"a.png","model":"m","direction":"vertical"}'); [Console]::Out.WriteLine('log line from a library'); $l = [Console]::In.ReadLine(); if ($l -eq 'stop') { [Console]::Out.WriteLine('{"type":"done","summary":"s.csv","stopped":true,"unload_failed":""}'); exit 1 }; exit 5"#
         } else {
             r#"[Console]::Out.WriteLine('{"type":"start","file":"a.png","model":"m","direction":"vertical"}'); [Console]::Error.WriteLine('stuck'); Start-Sleep -Seconds 60"#
         };
-        let mut c = Command::new("powershell");
-        c.args(["-NoProfile", "-NonInteractive", "-Command", script]);
-        c
+        shell(script)
     }
 
     fn run_fake(obey: bool, grace: Duration) -> (Vec<Value>, Ended, Duration) {

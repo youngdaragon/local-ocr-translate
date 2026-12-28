@@ -59,8 +59,33 @@ def write_csv(path, fields, rows):
         w.writerows(rows)
 
 
+# Linux: types of mounts whose files are on another computer; autofs may mount one when it is touched. The same list as
+# in app/src-tauri/src/paths.rs.
+NETWORK_FS = {
+    "nfs", "nfs4", "cifs", "smb3", "smbfs", "ncpfs", "afs", "ceph", "glusterfs", "lustre", "gfs2", "ocfs2", "davfs", "autofs",
+    *("fuse." + n for n in ("sshfs", "rclone", "davfs", "davfs2", "curlftpfs", "smbnetfs", "glusterfs", "ceph", "ceph-fuse",
+                            "s3fs", "gcsfuse", "goofys", "gvfsd-fuse", "kio-fuse", "google-drive-ocamlfuse", "onedriver"))}
+
+
+def on_network_mount(path, mountinfo="/proc/self/mountinfo"):
+    """Whether the mount that holds path (absolute, without '..') is a network one. Opens nothing but the mount list."""
+    depth, kind = 0, ""
+    with open(mountinfo, encoding="utf-8", errors="surrogateescape") as f:
+        for line in f:
+            left, _, right = line.partition(" - ")
+            at = left.split(" ")[4]
+            for code, char in (("\\040", " "), ("\\011", "\t"), ("\\012", "\n"), ("\\134", "\\")):
+                at = at.replace(code, char)
+            # the deepest mount point wins, and of two on the same one the later
+            if (path == at or path.startswith(at.rstrip("/") + "/")) and len(at) >= depth:
+                depth, kind = len(at), right.split(" ")[0]
+    return kind in NETWORK_FS
+
+
 def network_path_reason(path):
-    """Why writing to path would leave this PC (UNC share or mapped network drive), else None."""
+    """Why writing to path would leave this PC (UNC share, mapped network drive or network mount), else None."""
+    if os.fspath(path).startswith("\\\\") and sys.platform != "win32":  # a share as written on Windows
+        return f"네트워크 공유 경로다: {path}"
     # the written path first (no file system access), then the resolved one: a local folder link to a share
     # resolves to the share. realpath opens the path, so it only runs on paths that are already known to be local.
     for p in (os.path.abspath(path), None):
@@ -73,4 +98,6 @@ def network_path_reason(path):
             import ctypes
             if ctypes.windll.kernel32.GetDriveTypeW(drive + "\\") == 4:  # DRIVE_REMOTE
                 return f"네트워크 드라이브다: {path}"
+        if sys.platform == "linux" and on_network_mount(p):
+            return f"네트워크 위치다: {path}"
     return None

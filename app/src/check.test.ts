@@ -86,6 +86,7 @@ test("cloud model is refused", () => {
 
 test("default output folder sits next to the first image", () => {
   expect(defaultOutDir("C:\\자료\\스캔 2024\\a.png")).toBe("C:\\자료\\스캔 2024\\OCR 결과");
+  expect(defaultOutDir("/home/me/스캔 2024/a.png")).toBe("/home/me/스캔 2024/OCR 결과");
 });
 
 const HY = "hf.co/tencent/Hy-MT3-30B-A3B-GGUF:Q4_K_M";

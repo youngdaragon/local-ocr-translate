@@ -46,7 +46,8 @@ export function checkRows(rep: CheckReport): CheckRow[] {
   }
   const p = rep.ppocr;
   const title = "PP-OCRv5 (반복 루프 대체용, CPU)";
-  const cmd = (install: string) => (install ? [{ label: "설치 명령을", cmd: `.venv\\Scripts\\${install}` }] : []);
+  const bin = p.root.startsWith("/") ? ".venv/bin/" : ".venv\\Scripts\\"; // a Linux path or a Windows one
+  const cmd = (install: string) => (install ? [{ label: "설치 명령을", cmd: bin + install }] : []);
   const isKorean = (n: string) => n.startsWith("korean_");
   const needed = p.missing.filter((n) => !isKorean(n));
   const koreanInWarning = p.available.length === 0 && !p.install; // fallback language Korean: the warning has its command
@@ -95,5 +96,5 @@ export function checkRows(rep: CheckReport): CheckRow[] {
 /** Default output folder: "OCR 결과" next to the first image. */
 export function defaultOutDir(firstFile: string): string {
   const i = Math.max(firstFile.lastIndexOf("\\"), firstFile.lastIndexOf("/"));
-  return (i > 0 ? firstFile.slice(0, i) : firstFile) + "\\OCR 결과";
+  return (i > 0 ? firstFile.slice(0, i) : firstFile) + (firstFile.startsWith("/") ? "/" : "\\") + "OCR 결과";
 }

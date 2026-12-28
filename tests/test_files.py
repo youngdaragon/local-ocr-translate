@@ -3,7 +3,7 @@ import os
 
 from helpers import H, V
 
-from local_ocr.files import expand_inputs, network_path_reason, unique_path
+from local_ocr.files import expand_inputs, network_path_reason, on_network_mount, unique_path
 from local_ocr.ollama import cloud_name
 
 
@@ -17,6 +17,18 @@ def test_unique_path(tmp_path):
     a = unique_path(str(tmp_path), "x", ".txt")
     b = unique_path(str(tmp_path), "x", ".txt")
     assert os.path.basename(a) == "x.txt" and os.path.basename(b) == "x_1.txt"
+
+
+def test_network_mounts_are_recognised(tmp_path):
+    m = tmp_path / "mountinfo"
+    m.write_text("22 1 8:1 / / rw - ext4 /dev/sda1 rw\n"
+                 "30 22 0:50 / /mnt/nas\\040share rw - nfs4 nas:/x rw\n"
+                 "31 30 8:2 / /mnt/nas\\040share/disk rw - ext4 /dev/sdb1 rw\n"
+                 "32 22 0:51 / /net rw - autofs systemd-1 rw\n"
+                 "33 32 8:3 / /net rw - ext4 /dev/sdc1 rw\n", encoding="utf-8")
+    assert on_network_mount("/mnt/nas share/a.png", m) and on_network_mount("/mnt/nas share", m)
+    for p in ("/home/me", "/mnt/nas share/disk/a", "/mnt/nas share2", "/net/a", "/"):
+        assert not on_network_mount(p, m), p
 
 
 def test_extended_unc_any_case_and_cloud_names_rejected():

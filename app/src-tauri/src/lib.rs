@@ -3,6 +3,8 @@
 
 pub mod engine;
 mod job;
+#[cfg(target_os = "linux")]
+pub mod offline;
 mod paths;
 
 use engine::{EngineCmd, Settings};
@@ -20,7 +22,9 @@ fn engine_cmd(app: &AppHandle) -> Result<EngineCmd, String> {
 /// Files or folders given on the command line (dropped onto the exe), added when the window opens.
 #[tauri::command]
 fn initial_paths() -> Vec<String> {
-    paths::path_args(std::env::args(), &std::env::current_dir().unwrap_or_default())
+    // an AppImage starts in its own folder; OWD is the one the user started it from
+    let cwd = std::env::var_os("OWD").filter(|_| std::env::var_os("APPDIR").is_some()).map(PathBuf::from);
+    paths::path_args(std::env::args(), &cwd.unwrap_or_else(|| std::env::current_dir().unwrap_or_default()))
 }
 
 #[tauri::command]
@@ -52,7 +56,7 @@ async fn check(app: AppHandle, mut settings: Settings) -> Result<Value, String> 
 /// WebView2 (Chromium) switches so the webview itself does not reach the network: Tauri's defaults (first three
 /// features) plus no background services, a resolver that resolves nothing but localhost, and a dead proxy for any
 /// request that is not loopback. The app's pages (http://tauri.localhost) and IPC (http://ipc.localhost) are served
-/// inside the process, not over the network.
+/// inside the process, not over the network. WebKitGTK ignores them: see offline.rs for Linux.
 const WEBVIEW_ARGS: &str = concat!(
     "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,AutofillServerCommunication,",
     "OptimizationHints,MediaRouter,Translate ",
@@ -74,6 +78,14 @@ fn local_page(url: &Url) -> bool {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // in development the page itself comes from the Vite server over TCP
+    #[cfg(target_os = "linux")]
+    if !tauri::is_dev() {
+        if let Err(e) = offline::lock() {
+            eprintln!("네트워크 차단(seccomp)을 걸지 못해 시작하지 않는다: {e}");
+            std::process::exit(1);
+        }
+    }
     tauri::Builder::default()
         // one window at a time: two would send two models to the GPU. A second start hands its paths to the first.
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
@@ -91,7 +103,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![initial_paths, expand_paths, check, job::start_job, job::start_translate,
             job::stop_job, paths::read_image, paths::reveal])
         .setup(|app| {
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
+            #[cfg(target_os = "linux")]
+            let window = if tauri::is_dev() { window } else { window.proxy_url(Url::parse(offline::DEAD_PROXY)?) };
+            window
                 .title("로컬 OCR")
                 .inner_size(1280.0, 820.0)
                 .min_inner_size(960.0, 620.0)

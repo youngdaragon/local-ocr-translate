@@ -2129,12 +2129,14 @@ version = "0.5.1"
 dependencies = [
  "base64 0.22.1",
  "image",
+ "libc",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-single-instance",
+ "zbus",
 ]
 
 [[package]]
