@@ -95,9 +95,13 @@ Ollama 자체의 통신은 앱이 막지 못합니다. 클라우드 기능을 �
 | Hy-MT3-30B-A3B | Apache-2.0 |
 | gemma4 | Apache-2.0 |
 
-저장소에는 라이브러리 코드도 들어 있지 않습니다. 다만 빌드한 설치 파일과 실행 파일에는 라이브러리가 함께 묶이므로, 나눠 주려면 각 라이선스 고지를 함께 넣어야 합니다. MPL 코드와 LGPL 라이브러리는 고치지 않았더라도 소스를 제공하고 구할 방법을 알려야 합니다. LGPL 라이브러리는 받는 사람이 고친 판으로 바꿔 쓸 수 있어야 합니다. `scripts\build_exe.bat` 은 Qt 까지 파일 하나로 묶으므로, 나눠 주기 전에 이 조건을 맞출 방법부터 정해야 합니다. 특히 볼 것은 다음과 같습니다.
+저장소에는 라이브러리 코드도 들어 있지 않습니다. 다만 빌드한 설치 파일과 실행 파일에는 라이브러리가 함께 묶이므로, 나눠 주려면 각 라이선스 고지를 함께 넣어야 합니다. MPL 코드와 LGPL 라이브러리는 고치지 않았더라도 소스를 제공하고 구할 방법을 알려야 합니다. LGPL 라이브러리는 받는 사람이 고친 판으로 바꿔 쓸 수 있어야 합니다. `scripts\build_exe.bat` 은 Qt 까지 파일 하나로 묶으므로, 나눠 주기 전에 이 조건을 맞출 방법부터 정해야 합니다.
 
-- LGPL: PySide6(`scripts\build_exe.bat` 결과에만), python-bidi, crc32c, OpenCV 에 든 FFmpeg
+새 창의 설치 파일에는 이 고지를 모은 `THIRD_PARTY_NOTICES.txt` 가 들어갑니다. `scripts\build_tauri.bat` 이 빌드할 때마다 `scripts/third_party_notices.py` 로 실제로 묶인 Python 패키지, Rust 크레이트, npm 패키지를 찾아 라이선스 원문과 소스 주소를 적습니다. 라이선스 원문을 못 찾은 구성요소가 있으면 빌드가 멈춥니다. Paddle 과 OpenCV 에 든 DLL 처럼 패키지에 고지가 없는 것은 스크립트의 고정 목록과 `scripts/licenses/` 의 원문으로 채우므로, 두 패키지의 버전을 바꾸면 이 목록도 다시 확인해야 합니다. `scripts\build_exe.bat` 결과에는 고지가 들어가지 않습니다.
+
+특히 볼 것은 다음과 같습니다.
+
+- LGPL: PySide6(`scripts\build_exe.bat` 결과에만), python-bidi, crc32c, OpenCV 에 든 FFmpeg, Shapely 에 든 GEOS
 - MPL-2.0: certifi, tqdm(MPL-2.0 AND MIT), 일부 Rust 크레이트
-- PaddlePaddle(Apache-2.0)에 함께 든 Intel MKL·OpenMP 등의 DLL
+- PaddlePaddle(Apache-2.0)에 함께 든 Intel MKL·OpenMP 등의 DLL(Intel Simplified Software License: 수정과 역공학 금지), GCC 런타임(GPL-3.0 과 런타임 예외), libquadmath(LGPL)
 - PyInstaller 는 GPL 이지만, 만들어진 실행 파일에는 적용되지 않는 예외가 있습니다.

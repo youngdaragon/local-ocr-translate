@@ -81,7 +81,7 @@ main 에 push 하거나 PR 을 열면 GitHub Actions 가 `scripts\build_tauri.ba
 1. GitHub 에 로그인하고 [Windows installer 실행 목록](https://github.com/youngdaragon/local-ocr-translate/actions/workflows/build-windows.yml)에서 성공한 실행을 엽니다. main 브랜치의 실행을 권합니다.
 2. 아래쪽 **Artifacts** 에서 `LocalOCR-windows-setup` 을 받아 압축을 풀고 `LocalOCR_*_x64-setup.exe` 를 실행합니다. 받을 수 있는 기간은 기본 90일입니다.
 
-코드 서명을 하지 않아 Windows 가 경고를 띄울 수 있습니다. WebView2 런타임(Windows 11 기본 포함)이 없으면 먼저 설치하세요. 모델은 들어 있지 않으니 위 [설치](#설치)의 2번대로 따로 받습니다.
+코드 서명을 하지 않아 Windows 가 경고를 띄울 수 있습니다. WebView2 런타임(Windows 11 기본 포함)이 없으면 먼저 설치하세요. 모델은 들어 있지 않으니 위 [설치](#설치)의 2번대로 따로 받습니다. 함께 묶인 라이브러리의 라이선스 고지는 설치 폴더의 `THIRD_PARTY_NOTICES.txt` 에 있습니다.
 
 ## 라이선스
 
