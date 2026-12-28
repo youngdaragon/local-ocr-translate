@@ -81,7 +81,7 @@ def test_set_version_changes_only_the_version_lines(repo):
     assert changed == 6
 
 
-@pytest.mark.parametrize("bad", ["v0.5.2", "0.5", "0.5.2-rc1", "0.05.2", "0.5.1", "0.4.9", "0.5.٣", ""])
+@pytest.mark.parametrize("bad", ["v0.5.2", "0.5", "0.5.2-rc1", "0.05.2", "0.5.1", "0.4.9", "0.5.2٣", ""])
 def test_set_version_refuses(repo, bad):
     with pytest.raises(SystemExit):
         release.main(["version", bad])
@@ -143,6 +143,20 @@ def test_check_stops_when_one_place_differs(repo, name, count):
 def test_check_reads_the_top_version_of_a_json_file(repo):
     git("push", "-q", "origin", "main:release/0.5")
     (repo / "app/package.json").write_text('{"version": "0.5.2", "other": {\n  "version": "0.5.1"\n}}', encoding="utf-8")
+    with pytest.raises(SystemExit, match="0.5.2"):
+        release.main(["check", "v0.5.1"])
+
+
+def test_check_reads_the_root_package_of_the_lock_file(repo):
+    git("push", "-q", "origin", "main:release/0.5")
+    path = repo / "app/package-lock.json"
+    lock = json.loads(path.read_text(encoding="utf-8"))
+    root = lock["packages"][""]
+    lock["packages"][""] = {**root, "version": "0.5.2"}
+    text = json.dumps({"other": 0, **lock}, indent=1)
+    decoy = '\n    "": {\n      "name": "local-ocr-app",\n      "version": "0.5.1"\n    }\n'
+    text = text.replace('"other": 0', '"other": {' + decoy + '},\n  "version": "0.5.1"', 1)
+    path.write_text(text, encoding="utf-8")
     with pytest.raises(SystemExit, match="0.5.2"):
         release.main(["check", "v0.5.1"])
 

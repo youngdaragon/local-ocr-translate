@@ -62,8 +62,10 @@ def matches(name, text):
 
 def read_version():
     found = [(name, m[1]) for name in PLACES for m in matches(name, read(name))]
-    # JSON_TOP goes by the indent, so also ask a parser.
+    # The JSON patterns go by the indent, so also ask a parser.
     found += [(name, json.loads(read(name)).get("version")) for name in PLACES if name.endswith(".json")]
+    lock = "app/package-lock.json"
+    found.append((lock, json.loads(read(lock))["packages"][""].get("version")))
     if len({version for _, version in found}) != 1:
         sys.exit("The files do not have the same version:\n" + "\n".join(f"  {version}  {name}" for name, version in found))
     return found[0][1]
