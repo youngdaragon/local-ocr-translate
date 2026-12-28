@@ -70,7 +70,7 @@ fn on_network_mount(p: &Path, mounts: &str) -> bool {
         })
         .collect();
     // from the root mount down, as the kernel looks a path up; the order of the list does not say which one is on top
-    let mut on = mounts.iter().find(|m| m.2 == "/" && !mounts.iter().any(|n| n.0 == m.1));
+    let mut on = mounts.iter().find(|m| m.2 == "/" && (m.0 == m.1 || !mounts.iter().any(|n| n.0 == m.1)));
     let mut network = true; // no root mount in the list: cannot tell, so refuse
     while let Some(mount) = on {
         network = NETWORK_FS.contains(&mount.3);
@@ -342,6 +342,7 @@ mod tests {
             "/srv/disk/a.png", "/data/moved/a.png"] {
             assert!(on_network_mount(Path::new(p), mounts), "{p}");
         }
+        assert!(!on_network_mount(Path::new("/a"), "1 1 8:1 / / rw - ext4 /dev/sda1 rw")); // a root that names itself
         for p in ["/home/me/a.png", "/mnt/nas share/disk/a.png", "/mnt/nas share2/a.png", "/net/a.png", "/data/a.png", "/"] {
             assert!(!on_network_mount(Path::new(p), mounts), "{p}");
         }

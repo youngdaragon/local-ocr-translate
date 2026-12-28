@@ -138,7 +138,7 @@ def check_trace(trace):
     if not local or not {*LOCKED, "local-ocr-engine"} <= seen:
         sys.exit("[error] the trace does not cover the window, WebKit and the engine")
     ended = {line.split()[0] for line in lines if line.endswith("+++ exited with 0 +++")}
-    if not asking <= ended:
+    if not asking | {pid for pid, name in program.items() if name == "local-ocr-engine"} <= ended:
         sys.exit("[error] the engine did not finish its check without an error")
 
 
