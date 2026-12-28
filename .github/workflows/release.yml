@@ -1,0 +1,128 @@
+# A tag vX.Y.Z on a commit of release/X.Y builds the Windows and Linux packages and puts them in a draft release.
+# The draft is not public: the owner looks at it and publishes it by hand. The steps are in docs/releasing.md.
+#
+# Only a pushed tag makes a release. The other two ways to start it do everything else and stop before that:
+#   Run workflow   on the release branch before tagging: the same checks as for the tag
+#   Pull request   that changes one of these files: the same, but the commit does not have to be on a release branch
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Dry run for this tag, such as v0.5.2 (makes no tag and no release)
+        required: true
+  pull_request:
+    paths:
+      - .github/workflows/*.yml
+      - scripts/release.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      commit: ${{ steps.check.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # with all branches, to look for the commit in release/X.Y
+
+      - name: Check the branch and the version
+        id: check
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            TAG=v$(python3 scripts/release.py version)
+            any=--any-branch
+          fi
+          python3 scripts/release.py check "$TAG" $any
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: check
+    uses: ./.github/workflows/build-windows.yml
+
+  linux:
+    needs: check
+    uses: ./.github/workflows/build-linux.yml
+
+  # Runs only when every job of both builds succeeded, their tests included.
+  files:
+    needs: [check, windows, linux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: LocalOCR-*
+          merge-multiple: true
+          path: packages
+
+      - name: Write the checksums and the release notes
+        env:
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          python3 scripts/release.py files "$TAG" packages out
+          cat out/release-notes.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes-and-checksums
+          path: out
+          if-no-files-found: error
+
+  draft:
+    if: github.event_name == 'push'
+    needs: [check, files]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write # to create the release
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: LocalOCR-*
+          merge-multiple: true
+          path: packages
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-notes-and-checksums
+          path: out
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.check.outputs.tag }}
+          COMMIT: ${{ needs.check.outputs.commit }}
+        run: |
+          (cd packages && sha256sum -c ../out/*.sha256)
+          if [ "$(gh api "repos/$GH_REPO/commits/tags/$TAG" --jq .sha)" != "$COMMIT" ]; then
+            echo "::error::The tag $TAG was moved during the build"
+            exit 1
+          fi
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "::error::There is already a release or a draft for $TAG. Delete the draft first, then run this job again."
+            exit 1
+          fi
+          gh release create "$TAG" --draft --verify-tag --title "LocalOCR ${TAG#v}" \
+            --notes-file out/release-notes.md --generate-notes packages/* out/*.sha256

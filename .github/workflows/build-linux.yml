@@ -8,12 +8,13 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call: # from release.yml
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: linux-${{ github.workflow }}-${{ github.ref }} # github.workflow is "Release" for both builds when release.yml calls them
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
