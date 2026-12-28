@@ -66,6 +66,7 @@ jobs:
             test -x $d/usr/lib/LocalOCR/engine/local-ocr-engine
             grep -E '^(Components: |== )' $d/usr/lib/LocalOCR/THIRD_PARTY_NOTICES.txt
           done
+          sed -n '/^== System packages/,/^=====/p' squashfs-root/usr/lib/LocalOCR/THIRD_PARTY_NOTICES.txt | grep ' | ' | cut -d'|' -f1,2
           diff -r --no-dereference squashfs-root/usr/lib/LocalOCR/engine "$GITHUB_WORKSPACE/build/engine/local-ocr-engine"
           grep -q '^libwebkit2gtk' squashfs-root/usr/lib/LocalOCR/THIRD_PARTY_NOTICES.txt
           ls -l "$GITHUB_WORKSPACE/$BUNDLE"/deb/*.deb "$GITHUB_WORKSPACE/$BUNDLE"/appimage/*.AppImage

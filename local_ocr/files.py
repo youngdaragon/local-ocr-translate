@@ -79,7 +79,7 @@ def on_network_mount(path, mountinfo="/proc/self/mountinfo"):
             mounts.append((own, below, at, right.split(" ")[0]))
     # from the root mount down, as the kernel looks a path up; the order of the list does not say which one is on top
     numbers = {m[0] for m in mounts}
-    on = [m for m in mounts if m[2] == "/" and m[1] not in numbers][:1]
+    on = [m for m in mounts if m[2] == "/" and (m[1] == m[0] or m[1] not in numbers)][:1]
     network = True  # no root mount in the list: cannot tell, so refuse
     while on:
         network = on[0][3] in NETWORK_FS

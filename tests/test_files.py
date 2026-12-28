@@ -38,6 +38,8 @@ def test_network_mounts_are_recognised(tmp_path):
     assert on_network_mount("/data/moved/a", m)  # moved there: listed before the mount it lies on
     for p in ("/home/me", "/mnt/nas share/disk/a", "/mnt/nas share2", "/net/a", "/data/a", "/"):
         assert not on_network_mount(p, m), p
+    m.write_text("1 1 8:1 / / rw - ext4 /dev/sda1 rw\n", encoding="utf-8")  # a root that names itself
+    assert not on_network_mount("/a", m)
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux paths")
