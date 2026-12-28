@@ -116,8 +116,6 @@ APPIMAGE = [
     ("mimalloc (in the AppImage runtime)", "MIT", "https://github.com/microsoft/mimalloc", ["mimalloc"]),
     ("musl (in the AppImage runtime)", "MIT", "https://musl.libc.org", ["musl"]),
     ("AppRun (AppImageKit)", "MIT", "https://github.com/AppImage/AppImageKit", ["appimagekit"]),
-    ("libtiff 4.7.2 (usr/lib/libtiff.so.6, built without JBIG-KIT by scripts/build_tauri.sh)", "libtiff",
-     "https://download.osgeo.org/libtiff/tiff-4.7.2.tar.xz", ["libtiff"]),
     ("linuxdeploy-plugin-gtk (apprun-hooks)", "MIT", "https://github.com/tauri-apps/linuxdeploy-plugin-gtk", ["linuxdeploy-plugin-gtk"]),
 ]
 # GPL libraries that scripts/build_tauri.sh keeps out of the Linux packages.
@@ -289,7 +287,7 @@ def appdir_system_packages(appdir):
     for f in appdir.rglob("*"):
         rel = f.relative_to(appdir).as_posix()
         if (f.is_symlink() or not f.is_file() or rel.startswith(("usr/lib/LocalOCR/", "usr/share/doc/", "apprun-hooks/", "AppRun"))
-                or rel in ("usr/bin/local-ocr-app", "usr/lib/libtiff.so.6") or f.name.startswith("LocalOCR.") or f.name == "local-ocr-app.png"
+                or rel == "usr/bin/local-ocr-app" or f.name.startswith("LocalOCR.") or f.name == "local-ocr-app.png"
                 or f.name in ("gschemas.compiled", "immodules.cache", "loaders.cache", "giomodule.cache")):  # made by this build
             continue
         real = (f"/{rel}", f"/{rel}".replace("/usr/lib/", "/usr/lib/x86_64-linux-gnu/", 1))
