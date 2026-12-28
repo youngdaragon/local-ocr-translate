@@ -105,6 +105,7 @@ Linux 의 `scripts/build_tauri.sh` 도 같은 스크립트로 고지를 만듭�
 
 특히 볼 것은 다음과 같습니다.
 
+- GPL(Linux 에만): Python 의 `readline`·`dbm` 모듈이 쓰는 GNU Readline(GPL-3.0)과 GDBM(GPL)이 엔진에 함께 묶입니다. 앱은 이 모듈을 쓰지 않습니다. 설치본을 공개로 나눠 주기 전에 빼거나 GPL 조건을 맞춰야 합니다.
 - Linux 에만 든 것: OpenCV 의 Qt 5(LGPL-3.0), Paddle 의 OpenVINO·oneTBB(Apache-2.0), AppImage 의 WebKitGTK·GTK 등(LGPL)과 실행 부분에 정적으로 묶인 libfuse(LGPL-2.1)
 - LGPL: PySide6(`scripts\build_exe.bat` 결과에만), python-bidi, crc32c, OpenCV 에 든 FFmpeg, Shapely 에 든 GEOS
 - MPL-2.0: certifi, tqdm(MPL-2.0 AND MIT), 일부 Rust 크레이트

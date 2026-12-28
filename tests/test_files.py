@@ -30,10 +30,13 @@ def test_network_mounts_are_recognised(tmp_path):
                  "32 22 0:51 / /net rw - autofs systemd-1 rw\n"
                  "33 32 8:3 / /net rw - ext4 /dev/sdc1 rw\n"
                  "35 22 8:4 / /srv/disk rw - ext4 /dev/sdd1 rw\n"
-                 "36 22 0:53 / /srv rw - cifs //nas/srv rw\n", encoding="utf-8")
+                 "36 22 0:53 / /srv rw - cifs //nas/srv rw\n"
+                 "37 38 0:54 / /data/moved rw - nfs nas:/y rw\n"
+                 "38 22 8:5 / /data rw - ext4 /dev/sde1 rw\n", encoding="utf-8")
     assert on_network_mount("/mnt/nas share/a.png", m) and on_network_mount("/mnt/nas share", m)
     assert on_network_mount("/srv/disk/a", m)  # hidden under a later mount
-    for p in ("/home/me", "/mnt/nas share/disk/a", "/mnt/nas share2", "/net/a", "/"):
+    assert on_network_mount("/data/moved/a", m)  # moved there: listed before the mount it lies on
+    for p in ("/home/me", "/mnt/nas share/disk/a", "/mnt/nas share2", "/net/a", "/data/a", "/"):
         assert not on_network_mount(p, m), p
 
 
