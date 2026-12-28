@@ -197,6 +197,7 @@ pub struct Ended {
 pub struct Job {
     stdin: Mutex<Option<ChildStdin>>,
     child: Arc<Mutex<Child>>,
+    #[cfg_attr(not(windows), allow(dead_code))]
     pid: u32,
     finished: Arc<AtomicBool>,
     killed: Arc<AtomicBool>,
