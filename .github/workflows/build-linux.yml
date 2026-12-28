@@ -70,17 +70,15 @@ jobs:
           diff -r --no-dereference squashfs-root/usr/lib/LocalOCR/engine "$GITHUB_WORKSPACE/build/engine/local-ocr-engine"
           grep -q '^libwebkit2gtk' squashfs-root/usr/lib/LocalOCR/THIRD_PARTY_NOTICES.txt
           echo "== GPL libraries kept out: file names, contents, Python modules, notices (nothing may be listed)"
-          (set +e # grep fails when it finds nothing
-           find deb squashfs-root \( -iname '*readline*' -o -iname '*gdbm*' -o -iname '_dbm*' -o -iname 'dbm*' -o -iname '*jbig*' \)
-           grep -rlaE 'jbg_dec_|JBIG-KIT|rl_line_buffer|gdbm_open|libreadline\.so|libgdbm|libjbig' deb squashfs-root --exclude=THIRD_PARTY_NOTICES.txt
-           grep -hoE "'(readline|_?dbm|_gdbm|dbm\.\w+)'" "$GITHUB_WORKSPACE"/build/engine-work/local-ocr-engine/{PYZ,COLLECT,EXE,PKG}-00.toc
-           grep -hE '^lib(readline|gdbm|jbig)' {deb,squashfs-root}/usr/lib/LocalOCR/THIRD_PARTY_NOTICES.txt) | tee kept-out.txt
+          search() { grep "$@" >> kept-out.txt || [ $? = 1 ]; } # 1: nothing found, 2: could not read
+          find deb squashfs-root \( -iname '*readline*' -o -iname '*gdbm*' -o -iname '_dbm*' -o -iname 'dbm*' -o -iname '*jbig*' \) > kept-out.txt
+          search -rlaE 'jbg_dec_|JBIG-KIT|rl_line_buffer|gdbm_open|libreadline\.so|libgdbm|libjbig' deb squashfs-root --exclude=THIRD_PARTY_NOTICES.txt
+          search -hoE "'(readline|_?dbm|_gdbm|dbm\.\w+)'" "$GITHUB_WORKSPACE"/build/engine-work/local-ocr-engine/{PYZ,COLLECT,EXE,PKG}-00.toc
+          search -hE '^lib(readline|gdbm|jbig)' {deb,squashfs-root}/usr/lib/LocalOCR/THIRD_PARTY_NOTICES.txt
+          search -rlE 'libtiff\.so|libpixbufloader-tiff' squashfs-root/usr --exclude-dir=LocalOCR # would need JBIG-KIT
+          grep -q 'libpixbufloader-svg' squashfs-root/usr/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache # the others are still there
+          cat kept-out.txt
           test ! -s kept-out.txt
-          echo "== What needs libtiff in the AppImage, and what that needs"
-          for f in $(find squashfs-root/usr/lib -name '*.so*' -type f -not -path '*/LocalOCR/*'); do
-            objdump -p "$f" | grep -qE 'NEEDED +libtiff' && echo "$f"
-          done
-          objdump -p squashfs-root/usr/lib/libtiff.so.6 | grep NEEDED
           ls -l "$GITHUB_WORKSPACE/$BUNDLE"/deb/*.deb "$GITHUB_WORKSPACE/$BUNDLE"/appimage/*.AppImage
 
       - uses: actions/upload-artifact@v7
