@@ -286,7 +286,8 @@ def appdir_system_packages(appdir):
                 or rel == "usr/bin/local-ocr-app" or f.name.startswith("LocalOCR.") or f.name == "local-ocr-app.png"
                 or f.name in ("gschemas.compiled", "immodules.cache", "loaders.cache", "giomodule.cache")):  # made by this build
             continue
-        same = {package for path, package in by_name.get(f.name, ()) if path == f"/{rel}"
+        real = (f"/{rel}", f"/{rel}".replace("/usr/lib/", "/usr/lib/x86_64-linux-gnu/", 1))
+        same = {package for path, package in by_name.get(f.name, ()) if path in real
                 or "/lib/" in path and ".so" in f.name}
         names |= same
         if not same:
