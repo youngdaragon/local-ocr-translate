@@ -1,0 +1,184 @@
+# Builds the Linux packages the same way as a local build: it runs scripts/build_tauri.sh
+# (PyInstaller engine -> Tauri window -> .deb and .AppImage) and uploads both as run artifacts.
+# No secrets, no OCR models, no GPU. Separate from build-windows.yml, so either can be run or fail on its own.
+name: Linux packages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  RUSTUP_TOOLCHAIN: "1.93" # rust-version in app/src-tauri/Cargo.toml
+  BUILD_PACKAGES: libwebkit2gtk-4.1-dev librsvg2-dev build-essential file # docs/usage.md
+  BUNDLE: app/src-tauri/target/release/bundle
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04 # the packages need this glibc (2.39) or a newer one; ubuntu-22.04 is being retired
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11" # checked by setup_venv.sh
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26" # one of the versions in README
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install system packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $BUILD_PACKAGES
+
+      - name: Install Rust
+        run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: app/src-tauri
+
+      - name: Build the packages
+        run: scripts/build_tauri.sh
+
+      - name: Check that both packages contain the engine and the license notices
+        run: |
+          mkdir "$RUNNER_TEMP/x" && cd "$RUNNER_TEMP/x"
+          dpkg-deb -x "$GITHUB_WORKSPACE/$BUNDLE"/deb/*.deb deb
+          "$GITHUB_WORKSPACE/$BUNDLE"/appimage/*.AppImage --appimage-extract > /dev/null
+          cmp deb/usr/lib/LocalOCR/THIRD_PARTY_NOTICES.txt "$GITHUB_WORKSPACE/build/THIRD_PARTY_NOTICES.txt"
+          for d in deb squashfs-root; do
+            echo "== $d: $(du -sh $d | cut -f1)"
+            test -x $d/usr/lib/LocalOCR/engine/local-ocr-engine
+            grep -E '^(Components: |== )' $d/usr/lib/LocalOCR/THIRD_PARTY_NOTICES.txt
+          done
+          diff -r --no-dereference squashfs-root/usr/lib/LocalOCR/engine "$GITHUB_WORKSPACE/build/engine/local-ocr-engine"
+          grep -q '^libwebkit2gtk' squashfs-root/usr/lib/LocalOCR/THIRD_PARTY_NOTICES.txt
+          ls -l "$GITHUB_WORKSPACE/$BUNDLE"/deb/*.deb "$GITHUB_WORKSPACE/$BUNDLE"/appimage/*.AppImage
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LocalOCR-linux-deb
+          path: ${{ env.BUNDLE }}/deb/*.deb
+          if-no-files-found: error
+          compression-level: 0 # already compressed
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LocalOCR-linux-appimage
+          path: ${{ env.BUNDLE }}/appimage/*.AppImage
+          if-no-files-found: error
+          compression-level: 0
+
+  # On a runner without the build packages, as on a user's PC.
+  start:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [deb, appimage]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: LocalOCR-linux-${{ matrix.package }}
+          path: package
+
+      - name: Install the package
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xdotool strace imagemagick dbus fonts-noto-cjk
+          if [ ${{ matrix.package }} = deb ]; then
+            sudo apt-get install -y --no-install-recommends ./package/*.deb
+            echo "APP=/usr/bin/local-ocr-app" >> "$GITHUB_ENV"
+            echo "APP_DIR=" >> "$GITHUB_ENV"
+          else
+            chmod +x package/*.AppImage
+            ./package/*.AppImage --appimage-extract > /dev/null
+            echo "APP=$(echo $PWD/package/*.AppImage)" >> "$GITHUB_ENV"
+            echo "APP_DIR=$PWD/squashfs-root" >> "$GITHUB_ENV"
+          fi
+
+      - name: Start the packaged engine
+        run: |
+          engine="$APP_DIR/usr/lib/LocalOCR/engine/local-ocr-engine"
+          "$engine" direction testdata/synth/images/en_comic_arial__clean.png | tee direction.json
+          grep -q '"direction": "horizontal"' direction.json
+
+      - name: Start the window and watch its network use
+        run: |
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x900x24" \
+            python3 scripts/check_linux_app.py out "$APP" ${APP_DIR:+"$APP_DIR/AppRun"}
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: start-${{ matrix.package }}
+          path: out
+          retention-days: 7
+
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install system packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $BUILD_PACKAGES xvfb libegl1 libgl1
+
+      - name: Install Rust
+        run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: app/src-tauri
+
+      - name: Engine tests
+        run: |
+          ./setup_venv.sh
+          .venv/bin/python -m pip install --disable-pip-version-check -r requirements-dev.txt
+          .venv/bin/python -m pytest -q -rs
+
+      - name: Window tests (screen)
+        if: always()
+        working-directory: app
+        run: npm ci && npm test && npm run build
+
+      # Includes tests/webview_offline.rs: a real WebKitGTK window that tries to connect.
+      - name: Window tests (Rust)
+        if: always()
+        working-directory: app/src-tauri
+        run: xvfb-run -a cargo test --locked -- --nocapture
