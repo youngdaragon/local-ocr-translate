@@ -20,6 +20,27 @@
 
 다른 폴더에 두었으면 창의 "PP-OCRv5 모델 폴더"나 `--ppocr-dir` 로 지정합니다.
 
+## Linux
+
+Windows 의 `.bat` 자리에 `.sh` 를 씁니다. Python 3.11(`python3.11`)이 필요하고, 이 문서의 `.venv\Scripts\python` 은 `.venv/bin/python` 으로 바꿔 읽으세요. PP-OCRv5 모델 폴더는 `~/.paddlex/official_models` 입니다.
+
+| 스크립트 | 하는 일 |
+|---|---|
+| `./setup_venv.sh` | `.venv` 를 만들고 패키지를 받습니다. 명령줄만 쓰면 이것으로 충분합니다. |
+| `./run.sh` | 읽기만 되는 이전 창을 엽니다. |
+| `./run_tauri.sh` | 새 창을 개발용으로 엽니다. 설치본의 네트워크 차단(seccomp)은 걸리지 않습니다. |
+| `scripts/build_tauri.sh` | deb 와 AppImage 를 `app/src-tauri/target/release/bundle/` 에 만듭니다(Ubuntu·Debian). |
+
+새 창을 열거나 빌드하려면 Rust, Node.js 와 다음 패키지가 필요합니다.
+
+```
+sudo apt install libwebkit2gtk-4.1-dev librsvg2-dev build-essential file
+```
+
+- 시스템 라이브러리를 쓰는 Python 3.11 로 빌드하세요. OpenSSL 을 따로 품은 Python(uv 가 받는 것 등)이면 라이선스 고지 단계에서 멈춥니다.
+- 결과 폴더가 NFS·SMB·sshfs 같은 네트워크 마운트면 시작하지 않습니다.
+- "폴더 열기"는 D-Bus 로 파일 관리자(GNOME 파일, Dolphin 등)에 부탁합니다.
+
 ## 명령줄
 
 ```

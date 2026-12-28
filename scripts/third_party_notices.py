@@ -120,6 +120,8 @@ APPIMAGE = [
 ]
 # Folders of libraries that wheels bring along, checked against the lists above or the package's own license text.
 WHEEL_LIBS = {"numpy.libs", "opencv_contrib_python.libs", "pillow.libs", "shapely.libs"}
+# Packages whose metadata does not name the license (their license file does).
+NO_NAME = {"setuptools": "MIT"}
 # Packages whose published archive has no license file.
 NO_FILE = {"bce-python-sdk": ["bce-python-sdk"],
            "selectors": ["mpl-2.0"], "alloc-stdlib": ["alloc-stdlib"],
@@ -198,7 +200,7 @@ def python_parts(work):
         lic = d.metadata.get("License-Expression") or (d.metadata.get("License") or "").strip()
         if not lic or "\n" in lic:  # some packages put the whole text there
             lic = ", ".join(c.split(" :: ")[-1] for c in d.metadata.get_all("Classifier") or [] if c.startswith("License ::"))
-        yield d.name, d.version, lic, f"https://pypi.org/project/{d.name}/{d.version}/#files", texts
+        yield d.name, d.version, lic or NO_NAME.get(d.name, ""), f"https://pypi.org/project/{d.name}/{d.version}/#files", texts
     for name, version in CHECKED.items():
         if versions.get(name) != version:
             die(f"the fixed list was checked for {name} {version}, but {versions.get(name)} is bundled")

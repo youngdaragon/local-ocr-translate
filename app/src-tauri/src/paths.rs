@@ -390,6 +390,8 @@ mod tests {
     fn output_folder_must_be_a_full_local_path() {
         assert!(check_out_dir("").is_err());
         assert!(check_out_dir("결과").unwrap_err().contains("전체 경로"));
+        assert!(check_out_dir("//nas/공유/결과").unwrap_err().contains("네트워크"));
+        #[cfg(windows)]
         assert!(check_out_dir("\\\\nas\\공유\\결과").unwrap_err().contains("네트워크"));
         assert!(check_out_dir(&std::env::temp_dir().join("결과").to_string_lossy()).is_ok());
     }

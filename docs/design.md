@@ -37,8 +37,9 @@
 - 모델 주소는 `127.0.0.1`, `::1`, `localhost` 만 받습니다.
 - 파이썬 엔진은 루프백이 아닌 곳으로의 연결과 이름 조회를 막습니다(감사 훅, `local_ocr/netguard.py`). 파이썬을 거치지 않는 네이티브 코드의 소켓은 이 훅이 보지 못합니다.
 - 새 창은 앱에 묶인 파일만 열고(CSP), WebView2 의 백그라운드 통신을 끕니다(`app/src-tauri/src/lib.rs`).
+- Linux 설치본에서는 창과 WebKitGTK 프로세스가 IP 소켓을 아예 만들지 못합니다. 창을 띄우기 전에 seccomp 필터를 걸고, 막힌 프록시도 지정합니다(`app/src-tauri/src/offline.rs`). 필터를 걸 수 없으면 앱이 시작하지 않습니다. 엔진은 Ollama 에 연결해야 해서 필터 밖에서 돌고, 위의 감사 훅으로 막습니다. 유닉스 소켓은 열려 있으므로 D-Bus 나 systemd-resolved 같은 시스템 서비스를 거치는 통신까지 막지는 못합니다.
 - 네트워크 공유에 있는 이미지를 고르면 명령줄과 이전 창은 그 파일을 읽어 옵니다. 저장은 이 PC 안에만 합니다.
-- 클라우드 모델은 쓰지 않습니다. 결과 폴더가 네트워크 공유나 네트워크 드라이브면 시작하지 않습니다.
+- 클라우드 모델은 쓰지 않습니다. 결과 폴더가 네트워크 공유나 네트워크 드라이브(Linux 는 NFS·SMB·sshfs 같은 마운트)면 시작하지 않습니다.
 - PaddleX 의 모델 서버 확인과 Hugging Face 접속·텔레메트리는 앱 프로세스 안에서 끕니다.
 
 Ollama 자체의 통신은 앱이 막지 못합니다. 클라우드 기능을 끄려면 `~/.ollama/server.json` 에 `"disable_ollama_cloud": true` 를 넣거나 `OLLAMA_NO_CLOUD=1` 을 설정하고, 자동 업데이트는 Ollama 설정에서 끕니다.
@@ -79,6 +80,7 @@ Ollama 자체의 통신은 앱이 막지 못합니다. 클라우드 기능을 �
 | `src-tauri/src/lib.rs` | 창 만들기, 점검 명령, 닫기 처리 |
 | `src-tauri/src/job.rs`, `engine.rs` | 작업 시작·중단, 엔진 프로세스와 명령 인자 |
 | `src-tauri/src/paths.rs` | 경로 확인, 미리보기, 탐색기 열기 |
+| `src-tauri/src/offline.rs` | Linux 의 네트워크 차단, 차단 밖에서 엔진 띄우기 |
 
 그 밖에 `scripts/` 는 빌드 스크립트, `tests/` 와 `testdata/` 는 엔진 시험(공용 가짜 모델은 `tests/helpers.py`)입니다.
 
@@ -99,8 +101,11 @@ Ollama 자체의 통신은 앱이 막지 못합니다. 클라우드 기능을 �
 
 새 창의 설치 파일에는 이 고지를 모은 `THIRD_PARTY_NOTICES.txt` 가 들어갑니다. `scripts\build_tauri.bat` 이 빌드할 때마다 `scripts/third_party_notices.py` 로 실제로 묶인 Python 패키지, Rust 크레이트(Python 패키지 안의 것 포함), npm 패키지를 찾아 라이선스 원문과 소스 주소를 적습니다. 라이선스 원문을 못 찾은 구성요소가 있으면 빌드가 멈춥니다. Paddle 에 든 DLL 처럼 패키지의 고지만으로 모자란 것은 스크립트의 고정 목록과 `scripts/licenses/` 의 원문으로 채우므로, 두 패키지의 버전을 바꾸면 이 목록도 다시 확인해야 합니다. `scripts\build_exe.bat` 결과에는 고지가 들어가지 않습니다.
 
+Linux 의 `scripts/build_tauri.sh` 도 같은 스크립트로 고지를 만듭니다. 여기에 PyInstaller 와 AppImage 가 배포판에서 가져온 라이브러리(WebKitGTK, GTK 등)를 deb 패키지별로 더하고, 출처를 모르는 파일이 있으면 멈춥니다. AppImage 도구는 배포판 라이브러리의 rpath 와 WebKitGTK 안의 경로를 고칩니다.
+
 특히 볼 것은 다음과 같습니다.
 
+- Linux 에만 든 것: OpenCV 의 Qt 5(LGPL-3.0), Paddle 의 OpenVINO·oneTBB(Apache-2.0), AppImage 의 WebKitGTK·GTK 등(LGPL)과 실행 부분에 정적으로 묶인 libfuse(LGPL-2.1)
 - LGPL: PySide6(`scripts\build_exe.bat` 결과에만), python-bidi, crc32c, OpenCV 에 든 FFmpeg, Shapely 에 든 GEOS
 - MPL-2.0: certifi, tqdm(MPL-2.0 AND MIT), 일부 Rust 크레이트
 - PaddlePaddle(Apache-2.0)에 함께 든 Intel MKL·OpenMP 등의 DLL(Intel Simplified Software License: 수정과 역공학 금지), GCC 런타임(GPL-3.0 과 런타임 예외), libquadmath(LGPL)
