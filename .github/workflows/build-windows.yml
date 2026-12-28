@@ -55,6 +55,10 @@ jobs:
         shell: cmd
         run: build\engine\local-ocr-engine\local-ocr-engine.exe direction testdata\synth\images\en_comic_arial__clean.png
 
+      - name: Check that the installer contains the engine
+        shell: cmd
+        run: 7z l app\src-tauri\target\release\bundle\nsis\*-setup.exe | findstr /c:"local-ocr-engine.exe"
+
       # After the build, so the test packages cannot end up in the PyInstaller folder.
       - name: Engine tests
         shell: cmd
