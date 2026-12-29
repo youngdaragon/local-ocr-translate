@@ -7,6 +7,8 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { defaultOutDir } from "./check";
 import { runCheck } from "./check-view";
 import { $, copy, toast } from "./dom";
+import { initModels } from "./model-view";
+import { directionHint, speedHint } from "./models";
 import { engineSettings, prefs, savePrefs } from "./prefs";
 import {
   LANG_LABEL, addFiles, applyEvent, chooseLanguage, counts, idleJob, needsTranslation, readsVertical, requestStop, startJob,
@@ -75,42 +77,42 @@ const fl = $<HTMLSelectElement>("fallback-lang");
 fl.value = prefs.fallbackLang;
 fl.addEventListener("change", () => { prefs.fallbackLang = fl.value; savePrefs(); runCheck(); });
 
-const DIR_HINT: Record<string, string> = {
-  auto: "이미지마다 방향을 먼저 가릅니다. 세로·섞임은 PaddleOCR-VL, 가로는 qwen2.5vl 로 읽습니다.",
-  horizontal: "모두 가로 글로 보고 qwen2.5vl 로 읽습니다.",
-  vertical: "모두 세로 글로 보고 PaddleOCR-VL 로 읽습니다.",
-};
+function showHints() {
+  $("dir-hint").textContent = directionHint(prefs.direction, prefs);
+  $("speed-hint").textContent = speedHint(prefs.translateFast, prefs);
+}
 for (const r of document.querySelectorAll<HTMLInputElement>("input[name=dir]")) {
   r.checked = r.value === prefs.direction;
   r.addEventListener("change", () => {
     if (!r.checked) return;
     prefs.direction = r.value;
     savePrefs();
-    $("dir-hint").textContent = DIR_HINT[r.value];
+    showHints();
     runCheck();
   });
 }
-$("dir-hint").textContent = DIR_HINT[prefs.direction] ?? "";
 
 const thenTr = $<HTMLInputElement>("then-translate");
 thenTr.checked = prefs.thenTranslate;
 thenTr.addEventListener("change", () => { prefs.thenTranslate = thenTr.checked; savePrefs(); });
-function showSpeed() {
-  $("speed-hint").textContent = prefs.translateFast
-    ? "모든 언어를 작은 gemma4:latest 로 빠르게 번역합니다. 뜻이 틀리는 곳이 더 많습니다."
-    : "모든 언어를 번역 전용 Hy-MT3-30B 로 번역합니다. 크고 느립니다(메모리 약 20 GB).";
-}
 for (const r of document.querySelectorAll<HTMLInputElement>("input[name=speed]")) {
   r.checked = (r.value === "fast") === prefs.translateFast;
   r.addEventListener("change", () => {
     if (!r.checked) return;
     prefs.translateFast = r.value === "fast";
     savePrefs();
-    showSpeed();
+    showHints();
     runCheck();
   });
 }
-showSpeed();
+showHints();
+initModels(() => { showHints(); runCheck(); });
+$("pick-models").addEventListener("click", () => {
+  ui.selected = "";
+  render();
+  $("models").scrollIntoView();
+  $("model-horizontal").focus();
+});
 $("r-lang").append(...["auto", ...Object.keys(LANG_LABEL)].map((code) => {
   const o = document.createElement("option");
   o.value = code;

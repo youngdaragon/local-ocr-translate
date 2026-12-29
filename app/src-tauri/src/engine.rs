@@ -114,6 +114,15 @@ pub struct Settings {
     /// the small translation model for every language
     #[serde(default)]
     pub translate_fast: bool,
+    /// models picked in the window ("" = the engine's default)
+    #[serde(default)]
+    pub horizontal_model: String,
+    #[serde(default)]
+    pub translate_model: String,
+    #[serde(default)]
+    pub translate_model_other: String,
+    #[serde(default)]
+    pub translate_model_fast: String,
 }
 
 /// One text to translate: the image it was read from, the text file `read` wrote, the language ("auto" or a code).
@@ -124,19 +133,22 @@ pub struct TranslateItem {
     pub lang: String,
 }
 
-/// Engine options shared by `read`, `translate` and `check` (empty values = engine defaults).
+/// `--option value` for each value that is given (empty values = engine defaults).
+fn options(pairs: &[(&str, &str)]) -> Vec<String> {
+    let given = pairs.iter().filter(|(_, v)| !v.trim().is_empty());
+    given.flat_map(|(k, v)| [k.to_string(), v.trim().to_string()]).collect()
+}
+
+fn model_args(s: &Settings) -> Vec<String> {
+    options(&[("--horizontal-model", &s.horizontal_model), ("--translate-model", &s.translate_model),
+        ("--translate-model-other", &s.translate_model_other), ("--translate-model-fast", &s.translate_model_fast)])
+}
+
+/// Engine options shared by `read`, `translate` and `check`.
 pub fn setting_args(s: &Settings) -> Vec<String> {
-    let mut a = vec![];
-    let mut push = |k: &str, v: &str| {
-        if !v.trim().is_empty() {
-            a.push(k.to_string());
-            a.push(v.trim().to_string());
-        }
-    };
-    push("--direction", &s.direction);
-    push("--ollama-url", &s.ollama_url);
-    push("--ppocr-dir", &s.ppocr_dir);
-    push("--fallback-lang", &s.fallback_lang);
+    let mut a = options(&[("--direction", &s.direction), ("--ollama-url", &s.ollama_url), ("--ppocr-dir", &s.ppocr_dir),
+        ("--fallback-lang", &s.fallback_lang)]);
+    a.extend(model_args(s));
     if s.translate_fast {
         a.push("--translate-fast".into());
     }
@@ -167,12 +179,11 @@ fn job_args(cmd: &str, list_file: &Path, s: &Settings) -> Vec<String> {
     a
 }
 
+/// With the job's models: `unload` only unloads the models it is told about (and the defaults).
 pub fn unload_args(s: &Settings) -> Vec<String> {
     let mut a = vec!["unload".to_string()];
-    if !s.ollama_url.trim().is_empty() {
-        a.push("--ollama-url".into());
-        a.push(s.ollama_url.trim().to_string());
-    }
+    a.extend(options(&[("--ollama-url", &s.ollama_url)]));
+    a.extend(model_args(s));
     a
 }
 
@@ -401,6 +412,7 @@ mod tests {
             fallback_lang: "auto".into(),
             translate: false,
             translate_fast: false,
+            ..Default::default()
         };
         let a = read_args(Path::new("C:\\tmp\\목록.txt"), &s);
         assert_eq!(
@@ -420,6 +432,23 @@ mod tests {
         let c = check_args(&Settings { out_dir: "".into(), ..s });
         assert_eq!(c[0], "check");
         assert!(!c.contains(&"--out".to_string()));
+    }
+
+    #[test]
+    fn picked_models_are_passed_on() {
+        // as the window sends them; one that is not picked is "" and keeps the engine's default
+        let s: Settings = serde_json::from_value(serde_json::json!({
+            "out_dir": "o", "direction": "auto", "ollama_url": "http://127.0.0.1:1", "ppocr_dir": "", "fallback_lang": "auto",
+            "horizontal_model": "eye:7b", "translate_model": "", "translate_model_fast": "f:1b", "translate_model_other": "o:1b"
+        }))
+        .unwrap();
+        let models = ["--horizontal-model", "eye:7b", "--translate-model-other", "o:1b", "--translate-model-fast", "f:1b"];
+        let l = Path::new("l.txt");
+        for a in [read_args(l, &s), translate_args(l, &s), check_args(&s)] {
+            assert!(a.windows(models.len()).any(|w| w == models), "{a:?}");
+        }
+        // after a kill the engine's own unload must know the picked models too
+        assert_eq!(unload_args(&s), [&["unload", "--ollama-url", "http://127.0.0.1:1"], &models[..]].concat());
     }
 
     fn shell(script: &str) -> Command {

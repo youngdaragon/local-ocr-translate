@@ -2,7 +2,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type CheckReport, type CheckRow, checkRows } from "./check";
 import { $, copy } from "./dom";
-import { engineSettings } from "./prefs";
+import { showModels } from "./model-view";
+import { DEFAULT_MODEL } from "./models";
+import { engineSettings, prefs } from "./prefs";
 
 let lastCheck: CheckReport | null = null;
 let checkSeq = 0;
@@ -76,13 +78,14 @@ function row(kind: CheckRow["kind"], title: string, detail: string, commands: { 
 function renderCheck() {
   const rep = lastCheck;
   if (!rep) return;
+  showModels(rep.installed, rep.memory);
   const pill = $("ready-pill");
   pill.className = `pill ${rep.ready ? "ok" : "bad"}`;
   pill.textContent = rep.ready ? "준비됨" : "준비 안 됨";
   $("check-lede").textContent = rep.ready
     ? "모두 준비됐습니다. 이미지를 넣고 읽기 시작을 누르세요."
     : "아래 항목을 먼저 갖춰야 읽을 수 있습니다. 설치 명령은 직접 실행하세요(이 앱은 아무것도 내려받지 않습니다).";
-  $("check-list").replaceChildren(...checkRows(rep).map((r) => {
+  $("check-list").replaceChildren(...checkRows(rep, prefs.translateModelFast || DEFAULT_MODEL.translateModelFast).map((r) => {
     let extra: HTMLElement | undefined;
     if (r.pickPpocr) {
       extra = document.createElement("button");

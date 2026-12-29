@@ -57,6 +57,7 @@
               <label><input type="radio" name="speed" value="fast" /><span>빠르게</span></label>
             </div>
             <p class="hint" id="speed-hint"></p>
+            <button id="pick-models" class="link" type="button">읽기·번역 모델 고르기</button>
           </fieldset>
 
           <div class="run-row">
@@ -90,6 +91,35 @@
           </div>
           <ul id="check-list" class="check-list"></ul>
           <div id="check-problems" class="problems" hidden></div>
+          <section class="settings" id="models" aria-labelledby="models-title">
+            <div class="settings-head">
+              <h2 id="models-title">읽기·번역 모델</h2>
+              <button id="models-reset" class="btn small" type="button">기본값으로 되돌리기</button>
+            </div>
+            <p class="hint" id="models-lede"></p>
+            <div class="settings-grid">
+              <label class="label" for="model-horizontal">가로 글 읽기</label>
+              <div>
+                <select id="model-horizontal" class="path" aria-describedby="model-horizontal-note"></select>
+                <p class="hint" id="model-horizontal-note"></p>
+              </div>
+              <label class="label" for="model-translate">번역: 언어에 맞게</label>
+              <div>
+                <select id="model-translate" class="path" aria-describedby="model-translate-note"></select>
+                <p class="hint" id="model-translate-note"></p>
+              </div>
+              <label class="label" for="model-fast">번역: 빠르게</label>
+              <div>
+                <select id="model-fast" class="path" aria-describedby="model-fast-note"></select>
+                <p class="hint" id="model-fast-note"></p>
+              </div>
+              <label class="label" for="model-other">번역: 그 밖의 언어<br />(영어·일본어·중국어 제외)</label>
+              <div>
+                <select id="model-other" class="path" aria-describedby="model-other-note"></select>
+                <p class="hint" id="model-other-note"></p>
+              </div>
+            </div>
+          </section>
           <section class="settings" aria-labelledby="settings-title">
             <h2 id="settings-title">점검에 쓰는 설정</h2>
             <div class="settings-grid">

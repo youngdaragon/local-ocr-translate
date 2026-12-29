@@ -1,5 +1,6 @@
 """Is everything ready? preflight() is the go/no-go before reading, check_report() what the start screen shows. Also
 unloading this app's models after the engine had to be killed. Nothing is downloaded or installed here."""
+from . import memory
 from .files import network_path_reason
 from .netguard import NotLoopback, check_model_url
 from .ollama import OllamaError, by_name, full_name, is_cloud
@@ -52,16 +53,33 @@ def ppocr_install_command(langs):
     return ('python -c "from paddleocr import PaddleOCR; ' + "; ".join(_PPOCR_CTOR[lang] for lang in langs) + '"')
 
 
+def _installed(client, rows):
+    """The models the user can pick: [{name, size in bytes (0: unknown), vision (None: unknown)}] by name. Not the cloud
+    models, nor those that cannot write text (embeddings)."""
+    out = []
+    for name, row in sorted(rows.items(), key=lambda r: r[0].lower()):
+        if is_cloud(name, row):
+            continue
+        caps = client.capabilities(row)
+        if caps is None or "completion" in caps:
+            out.append({"name": name, "size": row.get("size") or 0, "vision": None if caps is None else "vision" in caps})
+    return out
+
+
 def check_report(settings, vlm=None, fallback=None):
     """What the start screen shows: Ollama up or not, each needed model present or not (with the install command),
     missing PP-OCRv5 folders. `problems`/`ready` are exactly preflight() (the go/no-go used by `read`): a missing
-    translation model is only shown in `translate_models`, reading works without it."""
+    translation model is only shown in `translate_models`, reading works without it. `installed` (None: no answer from
+    Ollama) and `memory` (bytes, 0: unknown) are for picking models in the window."""
     roles = {settings.vertical_model: "vertical", settings.horizontal_model: "horizontal"}
+    if settings.vertical_model == settings.horizontal_model:
+        roles[settings.vertical_model] = "both"
     rep = {"ollama": {"url": settings.ollama_url, "running": False, "error": ""},
            "models": [{"name": m, "role": roles.get(m, ""), "present": None, "cloud": False,
                        "install": f"ollama pull {m}"} for m in needed_models(settings)],
            "translate_models": [{"name": m, "role": role, "present": None, "cloud": False,
                                  "install": f"ollama pull {m}"} for m, role in translate_models(settings).items()],
+           "installed": None, "memory": {"ram": memory.ram(), "vram": memory.vram()},
            "ppocr": {"root": settings.ppocr_dir, "missing": [], "available": [], "install": "", "install_korean": ""}}
     try:
         check_model_url(settings.ollama_url)
@@ -77,6 +95,7 @@ def check_report(settings, vlm=None, fallback=None):
                 row = have.get(full_name(m["name"]))
                 m["present"] = row is not None
                 m["cloud"] = is_cloud(m["name"], row)
+            rep["installed"] = _installed(vlm.client, have)
         except (OSError, OllamaError) as e:
             rep["ollama"]["error"] = str(e) or type(e).__name__
     fallback = fallback or PPOCR(settings.ppocr_dir)

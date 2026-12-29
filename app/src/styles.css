@@ -133,6 +133,14 @@ button, input, select { font: inherit; color: inherit; }
 .settings h2 { margin: 0 0 10px; font-size: 14.5px; font-weight: 620; }
 .settings-grid { display: grid; grid-template-columns: 200px 1fr; gap: 8px 14px; align-items: center; }
 .settings-grid .label { font-size: 13px; }
+.settings-grid select { width: 100%; }
+.settings-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.settings-head h2 { margin: 0; }
+#models .settings-grid { margin-top: 12px; align-items: start; }
+#models .label { padding-top: 7px; }
+.hint:empty { display: none; }
+#models .settings-grid .hint { margin-top: 4px; }
+.hint.warn { color: var(--ochre); }
 
 .btn {
   border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 6px 12px; cursor: pointer;
@@ -148,6 +156,7 @@ button, input, select { font: inherit; color: inherit; }
 .btn.danger:not(:disabled) { border-color: color-mix(in srgb, var(--seal) 50%, var(--line)); }
 .run-row { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; }
 .run-row .wide { grid-column: 1 / -1; }
+.field .link { align-self: flex-start; }
 .link { border: 0; background: none; color: var(--indigo); cursor: pointer; padding: 0; font-size: 12.5px; }
 .link:disabled { color: var(--muted); opacity: .6; cursor: default; }
 

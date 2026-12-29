@@ -10,7 +10,7 @@ function rep(over: Partial<CheckReport> = {}): CheckReport {
       { name: V, role: "vertical", present: true, cloud: false, install: `ollama pull ${V}` },
       { name: "qwen2.5vl:7b", role: "horizontal", present: false, cloud: false, install: "ollama pull qwen2.5vl:7b" },
     ],
-    translate_models: [],
+    translate_models: [], installed: [], memory: { ram: 32 * 2 ** 30, vram: 8 * 2 ** 30 },
     ppocr: { root: "C:\\Users\\me\\.paddlex\\official_models", missing: ["korean_PP-OCRv5_mobile_rec"], available: ["ch"], install_korean: "python -c \"korean\"",
       install: "python -c \"...\"" },
     ...over,
@@ -113,4 +113,29 @@ test("the fast model and a split pair get their own labels", () => {
   ] })).slice(-2);
   expect(main.title).toBe("번역 모델 (영어·일본어·중국어): a:1b");
   expect(other.title).toBe("번역 모델 (그 밖의 언어): b:1b");
+});
+
+test("the model offered instead of a missing one is the picked fast model, and not that same model", () => {
+  const missing = rep({ translate_models: [{ name: "a:1b", role: "translate", present: false, cloud: false, install: "" }] });
+  expect(checkRows(missing, "f:1b").at(-1)!.detail).toContain("작은 모델(f:1b)로");
+  expect(checkRows(missing, "a:1b").at(-1)!.detail).not.toContain("빠르게");
+});
+
+test("a picked model that is installed but cannot see images, or is too big, is a warning; a slow one is only noted", () => {
+  const model = (name: string, role: string) => ({ name, role, present: true, cloud: false, install: "" });
+  const rows = checkRows(rep({
+    models: [model("text:4b", "horizontal")],
+    translate_models: [model("huge:1t", "translate_main"), model("big:30b", "translate_other")],
+    installed: [{ name: "text:4b", size: 3e9, vision: false }, { name: "huge:1t", size: 400e9, vision: false },
+      { name: "big:30b", size: 19.5e9, vision: false }],
+  }));
+  expect(rows[1]).toMatchObject({ kind: "warn", title: "가로 글 모델: text:4b" });
+  expect(rows[1].detail).toContain("비전 기능이 없");
+  expect(rows.at(-2)).toMatchObject({ kind: "warn", detail: expect.stringContaining("메모리") });
+  expect(rows.at(-1)).toMatchObject({ kind: "ok", detail: expect.stringContaining("느립니다") });
+});
+
+test("one model for both directions", () => {
+  const rows = checkRows(rep({ models: [{ name: V, role: "both", present: true, cloud: false, install: "" }] }));
+  expect(rows[1].title).toBe(`세로·가로 글 모델: ${V}`);
 });
