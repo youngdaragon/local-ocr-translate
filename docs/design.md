@@ -32,6 +32,14 @@
 
 기본 모델의 언어별 평균은 힌디어가 1.67점, 러시아어와 태국어가 2.67점으로 가장 낮았습니다. 힌디어는 글 방향을 가리지 못해 글이 깨진 채 읽힌 영향이 큽니다.
 
+## 모델 고르기
+
+새 창에서는 가로 글 모델과 번역 모델을 바꿀 수 있습니다. 세로 글은 고정입니다. PaddleOCR-VL 에 맞춘 짧은 요청문(`OCR:`)을 쓰고, 위 측정에서 다른 모델과 차이가 컸기 때문입니다. PP-OCRv5 는 Ollama 모델이 아니라서 역시 고정입니다.
+
+- 목록은 `check` 명령이 Ollama 의 `/api/tags` 에서 읽습니다. 비전 기능은 응답의 `capabilities` 로 판단하고, 거기에 없으면 `/api/show` 에 묻습니다. 그래도 모르면 "확인하지 못함"으로 둡니다.
+- 크기 경고는 모델 파일 크기의 1.1배를 그 PC 의 메모리와 비교합니다. VRAM 과 RAM 70% 의 합보다 크면 경고하고, VRAM 보다 크기만 하면 느리다고 알립니다. 배율은 어림값입니다. VRAM 은 NVIDIA 드라이버, 없으면 Windows 레지스트리나 Linux 의 amdgpu 정보에서 읽습니다. 1GB 가 안 되거나 알 수 없으면 RAM 만으로 비교합니다.
+- 고른 값은 창의 다른 설정과 함께 웹뷰의 로컬 저장소에 두고, 엔진에는 명령줄 옵션으로 넘깁니다. 엔진을 강제로 끝낸 뒤 모델을 내릴 때도 같은 옵션을 넘깁니다.
+
 ## 로컬 전용
 
 - 모델 주소는 `127.0.0.1`, `::1`, `localhost` 만 받습니다.
@@ -66,6 +74,7 @@ Ollama 자체의 통신은 앱이 막지 못합니다. 클라우드 기능을 �
 | `read.py`, `direction.py`, `loop.py` | 읽기 흐름, 글 방향 판별, 반복 루프 판정 |
 | `translate.py`, `translate_text.py`, `lang.py` | 번역 흐름, 글 나누기·요청문·답 검사, 언어 판별 |
 | `ollama.py`, `ppocr.py` | 모델 호출: Ollama, PP-OCRv5(CPU) |
+| `memory.py` | 이 PC 의 RAM 과 VRAM 크기 |
 | `netguard.py` | 이 PC 밖으로의 연결 차단 |
 | `gui.py` | 이전 창 |
 
@@ -74,8 +83,8 @@ Ollama 자체의 통신은 앱이 막지 못합니다. 클라우드 기능을 �
 | 파일 | 하는 일 |
 |---|---|
 | `src/main.ts` | 단추·입력·엔진 이벤트 연결 |
-| `src/view.ts`, `check-view.ts` | 목록·원문·번역 화면, 점검 화면 |
-| `src/state.ts`, `check.ts` | 화면 없이 시험하는 상태 계산, 점검 항목 |
+| `src/view.ts`, `check-view.ts`, `model-view.ts` | 목록·원문·번역 화면, 점검 화면, 모델 고르기 |
+| `src/state.ts`, `check.ts`, `models.ts` | 화면 없이 시험하는 상태 계산, 점검 항목, 모델 목록과 경고 |
 | `src/ui.ts`, `prefs.ts`, `dom.ts` | 지금 화면 상태, 저장된 설정, 작은 도우미 |
 | `src-tauri/src/lib.rs` | 창 만들기, 점검 명령, 닫기 처리 |
 | `src-tauri/src/job.rs`, `engine.rs` | 작업 시작·중단, 엔진 프로세스와 명령 인자 |

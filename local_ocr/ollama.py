@@ -81,6 +81,18 @@ class OllamaClient:
         """/api/tags rows; a cloud (remote-backed) model has remote_host / remote_model."""
         return self._request("GET", "/api/tags", timeout=timeout).get("models", [])
 
+    def capabilities(self, row, timeout=2):
+        """What a model can do (['completion', 'vision', ...]) from its /api/tags row, or from /api/show when an older
+        server leaves it out there. None: the server does not say."""
+        caps = row.get("capabilities")
+        if caps is None:
+            try:
+                caps = self._request("POST", "/api/show", {"model": row.get("name") or row.get("model")},
+                                     timeout=timeout).get("capabilities")
+            except (OSError, OllamaError):
+                pass
+        return caps if isinstance(caps, list) else None
+
     def loaded(self, timeout=5):
         """Models in memory (/api/ps). A reply without a 'models' list is an error, not 'nothing loaded'."""
         ms = self._request("GET", "/api/ps", timeout=timeout).get("models")

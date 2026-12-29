@@ -1,4 +1,5 @@
 // The start screen: `python -m local_ocr check` JSON -> rows to show. Pure, tested in check.test.ts.
+import { DEFAULT_MODEL, modelNotes, type Installed, type Memory } from "./models";
 
 interface ModelState { name: string; role: string; present: boolean | null; cloud: boolean; install: string }
 
@@ -8,6 +9,8 @@ export interface CheckReport {
   ollama: { url: string; running: boolean; error: string };
   models: ModelState[];
   translate_models: ModelState[]; // not needed for reading, so not part of ready
+  installed: Installed[] | null; // null: no answer from Ollama
+  memory: Memory;
   // optional: never blocks reading. install = the needed models (not Korean), install_korean = the optional Korean one
   ppocr: { root: string; missing: string[]; available: string[]; install: string; install_korean: string };
 }
@@ -21,13 +24,23 @@ export interface CheckRow {
   fold?: boolean; // commands behind a "설치 명령 보기" toggle
 }
 
-const ROLE: Record<string, string> = { vertical: "세로 글 모델", horizontal: "가로 글 모델" };
+const ROLE: Record<string, string> = { vertical: "세로 글 모델", horizontal: "가로 글 모델", both: "세로·가로 글 모델" };
 const TRANSLATE_ROLE: Record<string, string> = {
   translate: "번역 모델 (모든 언어)", translate_main: "번역 모델 (영어·일본어·중국어)",
   translate_other: "번역 모델 (그 밖의 언어)", translate_fast: "번역 모델 ('빠르게')",
 };
 
-export function checkRows(rep: CheckReport): CheckRow[] {
+/** The row of an installed model: "있음", or "주의" when it cannot see images (reading) or is too big for this PC. */
+function installedRow(rep: CheckReport, title: string, name: string, reads: boolean): CheckRow {
+  const notes = modelNotes(name, reads, rep.installed, rep.memory);
+  return {
+    kind: notes.some((n) => n.warn) ? "warn" : "ok", title,
+    detail: ["설치되어 있습니다", ...notes.map((n) => n.text)].join(". "), commands: [],
+  };
+}
+
+/** fastModel: the model of "빠르게", offered when the main translation model is missing. */
+export function checkRows(rep: CheckReport, fastModel = DEFAULT_MODEL.translateModelFast): CheckRow[] {
   const rows: CheckRow[] = [];
   const o = rep.ollama;
   rows.push(o.running
@@ -41,7 +54,7 @@ export function checkRows(rep: CheckReport): CheckRow[] {
     const title = `${ROLE[m.role] ?? "모델"}: ${m.name}`;
     if (m.present === null) rows.push({ kind: "off", title, detail: "Ollama 가 켜져야 확인할 수 있습니다", commands: [] });
     else if (m.cloud) rows.push({ kind: "bad", title, detail: "클라우드 모델이라 쓰지 않습니다(이미지가 이 PC 밖으로 나갑니다)", commands: [] });
-    else if (m.present) rows.push({ kind: "ok", title, detail: "설치되어 있습니다", commands: [] });
+    else if (m.present) rows.push(installedRow(rep, title, m.name, m.role !== "vertical"));
     else rows.push({ kind: "bad", title, detail: "설치되어 있지 않습니다. 아래 명령으로 받으세요(인터넷 사용).", commands: [{ label: "설치 명령을", cmd: m.install }] });
   }
   const p = rep.ppocr;
@@ -80,12 +93,12 @@ export function checkRows(rep: CheckReport): CheckRow[] {
     const title = `${TRANSLATE_ROLE[m.role] ?? "번역 모델"}: ${m.name}`;
     if (m.present === null) rows.push({ kind: "off", title, detail: "Ollama 가 켜져야 확인할 수 있습니다", commands: [] });
     else if (m.cloud) rows.push({ kind: "warn", title, detail: "클라우드 모델이라 번역에 쓰지 않습니다. 읽기는 됩니다.", commands: [] });
-    else if (m.present) rows.push({ kind: "ok", title, detail: "설치되어 있습니다", commands: [] });
+    else if (m.present) rows.push(installedRow(rep, title, m.name, false));
     else {
       rows.push({
         kind: "warn", title,
         detail: "설치되어 있지 않아 이 언어는 번역할 수 없습니다. 읽기는 됩니다."
-          + (m.role === "translate_fast" ? "" : " 번역 속도에서 '빠르게'를 고르면 이 모델 대신 작은 모델(gemma4:latest)로 번역합니다(그 모델이 설치되어 있어야 합니다)."),
+          + (m.role === "translate_fast" || m.name === fastModel ? "" : ` 번역 속도에서 '빠르게'를 고르면 이 모델 대신 작은 모델(${fastModel})로 번역합니다(그 모델이 설치되어 있어야 합니다).`),
         commands: [{ label: "설치 명령을", cmd: m.install }],
       });
     }

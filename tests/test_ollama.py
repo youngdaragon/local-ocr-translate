@@ -84,3 +84,7 @@ def test_bad_ps_reply_is_not_unloaded(fake_server):
 def test_done_must_be_boolean_true(fake_server):
     FakeOllama.mode = "done_string"
     assert OllamaClient(fake_server).chat("m", "p", "aGk=")["error"]
+
+
+def test_capabilities_are_unknown_when_the_server_stops_answering():
+    assert OllamaClient("http://127.0.0.1:9").capabilities({"name": "m:1b"}) is None

@@ -11,8 +11,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 
 @pytest.fixture
-def fake_server():
+def fake_server(monkeypatch):
     FakeOllama.mode, FakeOllama.requests = "ok", []
+    monkeypatch.setattr(FakeOllama, "tags", FakeOllama.tags)  # what a test sets is put back
+    monkeypatch.setattr(FakeOllama, "show", {})
     srv = ThreadingHTTPServer(("127.0.0.1", 0), FakeOllama)
     srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()

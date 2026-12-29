@@ -60,6 +60,9 @@ def save_page(folder, name="가로 글.png"):
 class FakeOllama(BaseHTTPRequestHandler):
     mode = "ok"
     requests = []
+    tags = [{"name": "qwen2.5vl:7b"}, {"name": "hf.co/x/y:latest"}]  # rows of /api/tags
+    loaded = []  # rows of /api/ps until they are unloaded
+    show = {}  # model -> reply of /api/show (not in it: 404)
 
     def log_message(self, *a):
         pass
@@ -74,14 +77,15 @@ class FakeOllama(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/api/tags":
-            self._send(200, {"models": [{"name": "qwen2.5vl:7b"}, {"name": "hf.co/x/y:latest"}]})
+            self._send(200, {"models": self.tags})
         elif self.path == "/api/ps":
             if self.mode == "bad_ps":
                 self.send_response(200)
                 self.send_header("Content-Length", "0")
                 self.end_headers()
             else:
-                self._send(200, {"models": []})
+                gone = [b["model"] for path, b in self.requests if path == "/api/generate"]
+                self._send(200, {"models": [m for m in self.loaded if m["name"] not in gone]})
         else:
             self._send(404, {"error": "nope"})
 
@@ -90,6 +94,9 @@ class FakeOllama(BaseHTTPRequestHandler):
         type(self).requests.append((self.path, body))
         if self.path == "/api/generate":
             return self._send(200, {"done": True})
+        if self.path == "/api/show":
+            reply = self.show.get(body["model"])
+            return self._send(200, reply) if reply else self._send(404, {"error": "model not found"})
         if self.mode == "error500":
             return self._send(500, {"error": "repeat limit reached"})
         self.send_response(200)
