@@ -191,7 +191,7 @@ def run(items, settings, llm=None, progress=None, should_stop=None, on_start=Non
                     done_here = left[id(r)] - r.pop("_left", left[id(r)])
                     left[id(r)] -= done_here
                     hint = "" if settings.translate_fast or model == settings.translate_model_fast else \
-                        ". '빠르게'를 켜면 작은 모델로 번역한다"
+                        f". '빠르게'를 켜면 {settings.translate_model_fast} 로 번역한다"
                     fail(r, f"번역 오류({model}): {e}{hint}")
                     continue
                 tell(r)

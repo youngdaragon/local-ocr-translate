@@ -98,7 +98,7 @@ export function checkRows(rep: CheckReport, fastModel = DEFAULT_MODEL.translateM
       rows.push({
         kind: "warn", title,
         detail: "설치되어 있지 않아 이 언어는 번역할 수 없습니다. 읽기는 됩니다."
-          + (m.role === "translate_fast" || m.name === fastModel ? "" : ` 번역 속도에서 '빠르게'를 고르면 이 모델 대신 작은 모델(${fastModel})로 번역합니다(그 모델이 설치되어 있어야 합니다).`),
+          + (m.role === "translate_fast" || m.name === fastModel ? "" : ` 번역 속도에서 '빠르게'를 고르면 이 모델 대신 ${fastModel === DEFAULT_MODEL.translateModelFast ? `작은 모델(${fastModel})로` : `${fastModel} 로`} 번역합니다(그 모델이 설치되어 있어야 합니다).`),
         commands: [{ label: "설치 명령을", cmd: m.install }],
       });
     }

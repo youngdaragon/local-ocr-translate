@@ -89,7 +89,7 @@ class OllamaClient:
             try:
                 caps = self._request("POST", "/api/show", {"model": row.get("name") or row.get("model")},
                                      timeout=timeout).get("capabilities")
-            except (OSError, OllamaError):
+            except OllamaError:
                 pass
         return caps if isinstance(caps, list) else None
 
