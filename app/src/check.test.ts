@@ -117,7 +117,7 @@ test("the fast model and a split pair get their own labels", () => {
 
 test("the model offered instead of a missing one is the picked fast model, and not that same model", () => {
   const missing = rep({ translate_models: [{ name: "a:1b", role: "translate", present: false, cloud: false, install: "" }] });
-  expect(checkRows(missing, "f:1b").at(-1)!.detail).toContain("작은 모델(f:1b)로");
+  expect(checkRows(missing, "f:1b").at(-1)!.detail).toContain("이 모델 대신 f:1b 로 번역합니다"); // picked: maybe not small
   expect(checkRows(missing, "a:1b").at(-1)!.detail).not.toContain("빠르게");
 });
 

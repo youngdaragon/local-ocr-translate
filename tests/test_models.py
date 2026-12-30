@@ -5,7 +5,7 @@ import sys
 
 from helpers import ROOT, FakeOllama, H, V, check_cli, read_events, save_page, start_cli
 
-from local_ocr import memory
+from local_ocr import check, memory
 from local_ocr.settings import TRANSLATE_MODEL, TRANSLATE_MODEL_FAST
 
 VLM, TEXT, EMBED = ["completion", "vision"], ["completion", "tools"], ["embedding"]
@@ -59,6 +59,21 @@ def test_the_vertical_model_picked_for_horizontal_too_is_one_row(fake_server):
     FakeOllama.tags = [{"name": V, "capabilities": VLM}]
     rep = check_cli(["--ollama-url", fake_server, "--horizontal-model", V])
     assert [(m["name"], m["role"]) for m in rep["models"]] == [(V, "both")]
+    for only in ("horizontal", "vertical"):
+        rep = check_cli(["--ollama-url", fake_server, "--horizontal-model", V, "--direction", only])
+        assert [(m["name"], m["role"]) for m in rep["models"]] == [(V, only)]
+
+
+def test_a_server_that_hangs_is_not_asked_about_every_model():
+    class Hanging:
+        asked = 0
+
+        def capabilities(self, row):
+            self.asked += 1
+            raise TimeoutError
+    client = Hanging()
+    rows = check._installed(client, {f"m{i}:1b": {"name": f"m{i}:1b"} for i in range(5)})
+    assert client.asked == 1 and [m["vision"] for m in rows] == [None] * 5
 
 
 def test_reading_and_translating_use_the_picked_models(tmp_path, fake_server, fake_ppocr_dir):

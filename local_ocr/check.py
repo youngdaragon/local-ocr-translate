@@ -56,11 +56,14 @@ def ppocr_install_command(langs):
 def _installed(client, rows):
     """The models the user can pick: [{name, size in bytes (0: unknown), vision (None: unknown)}] by name. Not the cloud
     models, nor those that cannot write text (embeddings)."""
-    out = []
+    out, answers = [], True
     for name, row in sorted(rows.items(), key=lambda r: r[0].lower()):
         if is_cloud(name, row):
             continue
-        caps = client.capabilities(row)
+        try:
+            caps = client.capabilities(row) if answers else row.get("capabilities")
+        except OSError:  # no answer in time: do not wait again for each of the others
+            caps, answers = None, False
         if caps is None or "completion" in caps:
             out.append({"name": name, "size": row.get("size") or 0, "vision": None if caps is None else "vision" in caps})
     return out
@@ -72,8 +75,10 @@ def check_report(settings, vlm=None, fallback=None):
     translation model is only shown in `translate_models`, reading works without it. `installed` (None: no answer from
     Ollama) and `memory` (bytes, 0: unknown) are for picking models in the window."""
     roles = {settings.vertical_model: "vertical", settings.horizontal_model: "horizontal"}
-    if settings.vertical_model == settings.horizontal_model:
-        roles[settings.vertical_model] = "both"
+    if settings.direction == "vertical":
+        roles = {settings.vertical_model: "vertical"}
+    elif settings.direction == "auto" and settings.vertical_model == settings.horizontal_model:
+        roles = {settings.vertical_model: "both"}
     rep = {"ollama": {"url": settings.ollama_url, "running": False, "error": ""},
            "models": [{"name": m, "role": roles.get(m, ""), "present": None, "cloud": False,
                        "install": f"ollama pull {m}"} for m in needed_models(settings)],
