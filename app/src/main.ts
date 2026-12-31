@@ -322,8 +322,11 @@ document.addEventListener("keydown", (e) => {
   ui.selected = ui.state.items[next].file;
   ui.follow = false;
   e.preventDefault();
+  const inList = $("list").contains(document.activeElement);
   render();
-  document.querySelector<HTMLElement>("#list [aria-current=true]")?.scrollIntoView({ block: "nearest" });
+  const cur = document.querySelector<HTMLElement>("#list [aria-current=true]");
+  cur?.scrollIntoView({ block: "nearest" });
+  if (inList) cur?.focus(); // Enter then opens the page moved to, not the one before
 });
 
 onChecked(render);

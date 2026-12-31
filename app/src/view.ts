@@ -72,7 +72,7 @@ function renderStatus(why: string) {
         : why;
   } else if (job.phase === "finished") {
     err = !!job.error || !!job.unloadFailed || job.problems.length > 0;
-    msg = job.error || (job.problems.length ? `준비가 안 돼 시작하지 않았습니다: ${job.problems.join(", ")}`
+    msg = job.error || (job.problems.length ? `준비가 안 돼 시작하지 않았습니다: ${why && ui.state.items.length ? why : job.problems.join(", ")}`
       : `${job.stopped ? "중단했습니다" : "끝났습니다"}: ${summary(c)}${trCounts() ? `. ${trCounts()}` : ""}${job.unloadFailed ? `. 모델을 내리지 못했습니다: ollama stop ${job.unloadFailed}` : ""}`);
     if (why && ui.state.items.length && !job.problems.length) msg = `${msg}. ${why}`; // changed since: why it cannot start again
   } else {
@@ -109,7 +109,7 @@ function renderList() {
   }
   const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).title : "";
   list.replaceChildren(...ui.state.items.map(renderRow));
-  if (focused) [...list.querySelectorAll<HTMLElement>(".thumb")].find((b) => b.title === focused)?.focus(); // keep the keyboard place
+  if (focused) [...list.querySelectorAll<HTMLElement>(".thumb")].find((b) => b.title === focused)?.focus({ preventScroll: true }); // keep the keyboard place
   observeThumbs(list);
 }
 
@@ -265,7 +265,7 @@ function showPicture(item: Item) {
 function keepPicture(file: string, src: string) {
   ui.images.delete(file);
   ui.images.set(file, src);
-  for (const k of ui.images.keys()) if (ui.images.size > KEEP_IMAGES) ui.images.delete(k);
+  for (const k of ui.images.keys()) if (ui.images.size > KEEP_IMAGES && k !== ui.selected) ui.images.delete(k); // never the page shown
 }
 
 function para(cls: string, text: string, vertical = false) {
