@@ -1,109 +1,186 @@
-// The start screen: runs the engine's check and draws its rows (which rows: check.ts).
+// Readiness: runs the engine's check (which rows: check.ts), fills the "준비 상태" sheet, the pill and the setup screen
+// that the picture area shows while nothing can be read.
 import { invoke } from "@tauri-apps/api/core";
 import { type CheckReport, type CheckRow, checkRows } from "./check";
 import { $, copy } from "./dom";
 import { showModels } from "./model-view";
 import { DEFAULT_MODEL } from "./models";
 import { engineSettings, prefs } from "./prefs";
+import { modelName, splitChecks } from "./screen";
+import { ui } from "./ui";
 
-let lastCheck: CheckReport | null = null;
+let rows: CheckRow[] = [];
+let problems: string[] = [];
+let engineError = "";
 let checkSeq = 0;
+let changed = () => {};
+
+/** called after every check, so the window can redraw what depends on it (start button, setup screen) */
+export function onChecked(f: () => void) {
+  changed = f;
+}
+
 export async function runCheck() {
   const seq = ++checkSeq;
-  const pill = $("ready-pill");
-  pill.className = "pill checking";
-  pill.textContent = "점검 중";
+  ui.ready = null;
+  drawPill();
+  changed();
+  let rep: CheckReport;
   try {
-    const rep = await invoke<CheckReport>("check", { settings: engineSettings() });
-    if (seq !== checkSeq) return;
-    lastCheck = rep;
+    rep = await invoke<CheckReport>("check", { settings: engineSettings() });
   } catch (e) {
     if (seq !== checkSeq) return;
-    lastCheck = null;
-    renderCheckError(String(e));
+    engineError = String(e);
+    rows = [{ kind: "bad", title: "OCR 엔진", detail: engineError, commands: [] }];
+    problems = [];
+    ui.ready = false;
+    ui.missing = "OCR 엔진";
+    draw();
     return;
   }
-  renderCheck();
+  if (seq !== checkSeq) return;
+  engineError = "";
+  showModels(rep.installed, rep.memory);
+  rows = checkRows(rep, prefs.translateModelFast || DEFAULT_MODEL.translateModelFast);
+  problems = rep.problems;
+  ui.ready = rep.ready;
+  ui.missing = rep.ready ? "" : (splitChecks(rows).must?.title ?? "필요한 모델");
+  draw();
 }
 
-function renderCheckError(msg: string) {
+function draw() {
+  drawPill();
+  drawSheet();
+  changed();
+}
+
+function drawPill() {
   const pill = $("ready-pill");
-  pill.className = "pill bad";
-  pill.textContent = "엔진 오류";
-  const list = $("check-list");
-  list.replaceChildren(row("bad", "OCR 엔진", msg, []));
-  $("check-problems").hidden = true;
+  const need = splitChecks(rows).need.filter((r) => r.kind === "bad").length;
+  if (ui.ready === null) {
+    pill.className = "pill checking";
+    pill.textContent = "확인 중";
+  } else if (engineError) {
+    pill.className = "pill bad";
+    pill.textContent = "엔진 오류";
+  } else {
+    pill.className = `pill ${ui.ready ? "ok" : "bad"}`;
+    pill.textContent = ui.ready ? "준비됨" : `${need || 1}개 필요`;
+  }
+  pill.title = ui.ready ? "준비 상태 보기" : "무엇이 필요한지 보기";
+  const tab = $("tab-check");
+  tab.querySelector(".count")?.remove();
+  if (ui.ready === false) {
+    const c = document.createElement("span");
+    c.className = "count";
+    c.textContent = String(need || 1);
+    tab.append(c);
+  }
 }
 
-function row(kind: CheckRow["kind"], title: string, detail: string, commands: { label: string; cmd: string }[], extra?: HTMLElement, fold = false) {
-  const li = document.createElement("li");
-  li.className = `check ${kind}`;
-  const mark = document.createElement("span");
-  mark.className = "check-mark";
-  mark.textContent = { ok: "있음", bad: "없음", warn: "주의", off: "모름", opt: "선택" }[kind];
-  const body = document.createElement("div");
-  body.className = "check-body";
-  const h = document.createElement("h3");
-  h.textContent = title;
-  const p = document.createElement("p");
-  p.textContent = detail;
-  body.append(h, p);
-  let where: HTMLElement = body;
-  if (fold && commands.length) {
-    const d = document.createElement("details");
-    const s = document.createElement("summary");
-    s.textContent = "설치 명령 보기";
-    d.append(s);
-    body.append(d);
+function commandRow(c: { label: string; cmd: string }) {
+  const wrap = document.createElement("div");
+  wrap.className = "cmd";
+  const code = document.createElement("code");
+  code.textContent = c.cmd;
+  const b = document.createElement("button");
+  b.className = "btn";
+  b.type = "button";
+  b.textContent = "복사";
+  b.addEventListener("click", () => copy(c.cmd, c.label));
+  wrap.append(code, b);
+  return wrap;
+}
+
+const KIND_TAG: Record<CheckRow["kind"], string> = { bad: "꼭 필요", warn: "주의", off: "확인 못 함", opt: "선택", ok: "준비됨" };
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "") {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  return e;
+}
+
+/** one row to act on: what it is for, the model, why, and the commands */
+function needRow(r: CheckRow) {
+  const li = el("li", `check ${r.kind}`);
+  const top = el("div", "check-top");
+  top.append(el("h3", "", r.title));
+  if (r.model) {
+    const s = el("small", "", modelName(r.model));
+    s.title = r.model;
+    top.append(s);
+  }
+  top.append(el("span", `tag k-${r.kind}`, KIND_TAG[r.kind]));
+  li.append(top, el("p", "", r.detail));
+  let where: HTMLElement = li;
+  if (r.fold && r.commands.length) {
+    const d = el("details", "");
+    d.append(el("summary", "", "설치 명령 보기"));
+    li.append(d);
     where = d;
   }
-  for (const c of commands) {
-    const wrap = document.createElement("div");
-    wrap.className = "cmd";
-    const code = document.createElement("code");
-    code.textContent = c.cmd;
-    const b = document.createElement("button");
-    b.className = "btn small";
+  for (const c of r.commands) where.append(commandRow(c));
+  if (r.pickPpocr) {
+    const b = el("button", "btn", "다른 폴더 고르기");
     b.type = "button";
-    b.textContent = "복사";
-    b.addEventListener("click", () => copy(c.cmd, c.label));
-    wrap.append(code, b);
-    where.append(wrap);
+    b.addEventListener("click", () => $("pick-ppocr").click());
+    li.append(b);
   }
-  if (extra) body.append(extra);
-  li.append(mark, body);
   return li;
 }
 
-function renderCheck() {
-  const rep = lastCheck;
-  if (!rep) return;
-  showModels(rep.installed, rep.memory);
-  const pill = $("ready-pill");
-  pill.className = `pill ${rep.ready ? "ok" : "bad"}`;
-  pill.textContent = rep.ready ? "준비됨" : "준비 안 됨";
-  $("check-lede").textContent = rep.ready
-    ? "모두 준비됐습니다. 이미지를 넣고 읽기 시작을 누르세요."
-    : "아래 항목을 먼저 갖춰야 읽을 수 있습니다. 설치 명령은 직접 실행하세요(이 앱은 아무것도 내려받지 않습니다).";
-  $("check-list").replaceChildren(...checkRows(rep, prefs.translateModelFast || DEFAULT_MODEL.translateModelFast).map((r) => {
-    let extra: HTMLElement | undefined;
-    if (r.pickPpocr) {
-      extra = document.createElement("button");
-      extra.className = "btn small";
-      extra.textContent = "다른 폴더 고르기";
-      extra.addEventListener("click", () => $("pick-ppocr").click());
-    }
-    return row(r.kind, r.title, r.detail, r.commands, extra, r.fold);
+function drawSheet() {
+  const { need, ok } = splitChecks(rows);
+  $("check-lede").textContent = engineError
+    ? "OCR 엔진을 실행하지 못했습니다. 아래 내용을 확인하세요."
+    : ui.ready
+      ? "읽을 준비가 됐습니다. 이 앱은 아무것도 내려받지 않습니다."
+      : "아래 '꼭 필요'를 먼저 갖춰야 읽을 수 있습니다. 명령은 터미널에서 직접 실행하세요(이 앱은 아무것도 내려받지 않습니다).";
+  $("check-need").replaceChildren(...need.map(needRow));
+  const okBox = $<HTMLDetailsElement>("check-ok");
+  okBox.hidden = ok.length === 0;
+  okBox.open = need.length === 0;
+  $("check-ok-sum").textContent = `준비된 것 ${ok.length}개`;
+  $("check-ok-list").replaceChildren(...ok.map((r) => {
+    const li = el("li", "");
+    li.append(el("b", "", r.title));
+    const s = el("small", "", r.model ? modelName(r.model) : "");
+    if (r.model) s.title = r.model;
+    li.append(s, el("p", "", r.detail));
+    return li;
   }));
   const pb = $("check-problems");
-  pb.hidden = rep.problems.length === 0;
-  const h = document.createElement("h3");
-  h.textContent = "엔진이 알려 준 문제";
-  const ul = document.createElement("ul");
-  for (const x of rep.problems) {
-    const li = document.createElement("li");
-    li.textContent = x;
-    ul.append(li);
+  pb.hidden = problems.length === 0 || !!ui.ready;
+  const ul = el("ul", "");
+  ul.append(...problems.map((x) => el("li", "", x)));
+  pb.replaceChildren(el("h3", "", "엔진이 알려 준 문제"), ul);
+}
+
+/** The setup screen: the first row that blocks reading, big, with its commands. */
+export function renderSetup() {
+  const { need, ok, must } = splitChecks(rows);
+  const first = must ?? need[0];
+  $("setup-title").textContent = engineError ? "OCR 엔진을 실행하지 못했습니다" : "읽기 전에 준비할 것이 있습니다";
+  $("setup-lede").textContent = engineError
+    ? "앱을 다시 설치하거나, 개발 환경이면 .venv 를 확인하세요. 아래는 엔진이 남긴 내용입니다."
+    : "아래 것이 없으면 이미지를 읽을 수 없습니다. 명령을 복사해 터미널에서 실행한 뒤 다시 확인을 누르세요. 이 앱은 아무것도 내려받지 않습니다.";
+  const box = $("setup-must");
+  box.replaceChildren();
+  if (first) {
+    const card = el("section", "must");
+    const top = el("div", "must-top");
+    top.append(el("h2", "", first.title));
+    if (first.model) {
+      const s = el("small", "", modelName(first.model));
+      s.title = first.model;
+      top.append(s);
+    }
+    card.append(top, el("p", "", first.detail));
+    for (const c of first.commands) card.append(commandRow(c));
+    box.append(card);
   }
-  pb.replaceChildren(h, ul);
+  const more = need.length - (first ? 1 : 0);
+  $("setup-more").textContent = more > 0 ? `그 밖에 확인할 것 ${more}개 보기` : "준비 상태 자세히";
+  $("setup-ok").replaceChildren(...ok.map((r) => el("li", "", `✓ ${r.title}`)));
 }

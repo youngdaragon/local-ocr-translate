@@ -5,17 +5,18 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import { defaultOutDir } from "./check";
-import { runCheck } from "./check-view";
+import { onChecked, runCheck } from "./check-view";
 import { $, copy, toast } from "./dom";
 import { initModels } from "./model-view";
 import { directionHint, speedHint } from "./models";
 import { engineSettings, prefs, savePrefs } from "./prefs";
+import { chooseTranslate, translateChoices, translateSettings, type TranslateMode } from "./screen";
 import {
   LANG_LABEL, addFiles, applyEvent, chooseLanguage, counts, idleJob, needsTranslation, readsVertical, requestStop, startJob,
   startTranslate, type EngineEvent,
 } from "./state";
 import { busy, ui } from "./ui";
-import { render, renderStage, trCounts } from "./view";
+import { render, renderStage, startReason, trCounts } from "./view";
 
 // ---- theme ----
 function applyTheme() {
@@ -29,6 +30,86 @@ $("theme").addEventListener("click", () => {
   applyTheme();
 });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+
+// ---- side sheet: readiness, models, settings ----
+type Tab = "check" | "models" | "settings";
+let sheetOpener: HTMLElement | null = null;
+function openSheet(tab: Tab) {
+  if ($("sheet").hidden) sheetOpener = document.activeElement as HTMLElement | null;
+  $("sheet").hidden = false;
+  $("scrim").hidden = false;
+  for (const t of ["check", "models", "settings"] as Tab[]) {
+    $(`tab-${t}`).setAttribute("aria-selected", String(t === tab));
+    $(`panel-${t}`).hidden = t !== tab;
+  }
+  $(`tab-${tab}`).focus();
+}
+function closeSheet() {
+  $("sheet").hidden = true;
+  $("scrim").hidden = true;
+  sheetOpener?.focus();
+}
+for (const t of ["check", "models", "settings"] as Tab[]) $(`tab-${t}`).addEventListener("click", () => openSheet(t));
+$("sheet-close").addEventListener("click", closeSheet);
+$("scrim").addEventListener("click", closeSheet);
+$("open-settings").addEventListener("click", () => openSheet("models"));
+$("ready-pill").addEventListener("click", () => { openSheet("check"); runCheck(); });
+$("setup-more").addEventListener("click", () => openSheet("check"));
+$("setup-recheck").addEventListener("click", runCheck);
+$("recheck").addEventListener("click", runCheck);
+$("out-link").addEventListener("click", () => {
+  if (prefs.outDir) invoke("reveal", { path: prefs.outDir }).catch((e) => toast(String(e)));
+  else openSheet("settings");
+});
+
+// ---- translation menu ----
+function drawTranslate() {
+  const choices = translateChoices(prefs, null);
+  $("tr-current").textContent = choices.find((c) => c.value === prefs.translate)!.title.replace("번역 ", "");
+  $("tr-choices").replaceChildren(...choices.map((c) => {
+    const label = document.createElement("label");
+    label.className = "choice";
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = "translate";
+    input.value = c.value;
+    input.checked = c.value === prefs.translate;
+    input.addEventListener("change", () => {
+      Object.assign(prefs, chooseTranslate(prefs, c.value as TranslateMode));
+      savePrefs();
+      drawTranslate();
+      render();
+      runCheck();
+    });
+    const dot = document.createElement("i");
+    dot.setAttribute("aria-hidden", "true");
+    const text = document.createElement("span");
+    const b = document.createElement("b");
+    b.textContent = c.title;
+    const small = document.createElement("small");
+    small.textContent = c.detail;
+    text.append(b, small);
+    label.append(input, dot, text);
+    return label;
+  }));
+  $("speed-hint").textContent = prefs.translate === "off"
+    ? `'이 장 번역'과 '남은 장 번역'은 ${prefs.lastSpeed === "fast" ? "빠르게" : "정확하게"} 번역합니다.`
+    : speedHint(translateSettings(prefs.translate, prefs.lastSpeed).translate_fast, prefs);
+}
+function toggleMenu(show = $("tr-menu").hidden) {
+  $("tr-menu").hidden = !show;
+  $("tr-button").setAttribute("aria-expanded", String(show));
+  if (show) document.querySelector<HTMLInputElement>("#tr-choices input:checked")?.focus();
+}
+$("tr-button").addEventListener("click", () => toggleMenu());
+$("tr-models").addEventListener("click", () => { toggleMenu(false); openSheet("models"); });
+document.addEventListener("click", (e) => {
+  if (!$("tr-menu").hidden && !(e.target as HTMLElement).closest(".menu-wrap")) toggleMenu(false);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (!$("tr-menu").hidden) { toggleMenu(false); $("tr-button").focus(); } else if (!$("sheet").hidden) closeSheet();
+});
 
 // ---- inputs ----
 async function addPaths(paths: string[]) {
@@ -45,14 +126,18 @@ async function addPaths(paths: string[]) {
   render();
 }
 
-$("pick-files").addEventListener("click", async () => {
+async function pickFiles() {
   const r = await open({ multiple: true, directory: false, filters: [{ name: "이미지", extensions: ["png", "jpg", "jpeg", "bmp", "tif", "tiff", "webp", "gif"] }] });
   if (r) addPaths(Array.isArray(r) ? r : [r]);
-});
-$("pick-folder").addEventListener("click", async () => {
+}
+async function pickFolder() {
   const r = await open({ directory: true, multiple: true });
   if (r) addPaths(Array.isArray(r) ? r : [r]);
-});
+}
+$("pick-files").addEventListener("click", pickFiles);
+$("drop-files").addEventListener("click", pickFiles);
+$("pick-folder").addEventListener("click", pickFolder);
+$("drop-folder").addEventListener("click", pickFolder);
 $("pick-out").addEventListener("click", async () => {
   const r = await open({ directory: true, multiple: false, defaultPath: prefs.outDir || undefined });
   if (typeof r === "string") setPref("outDir", r, "out-dir");
@@ -66,6 +151,7 @@ function setPref(key: "outDir" | "ollamaUrl" | "ppocrDir", value: string, inputI
   prefs[key] = value;
   $<HTMLInputElement>(inputId).value = value;
   savePrefs();
+  render();
   if (recheck) runCheck();
 }
 for (const [id, key, recheck] of [["out-dir", "outDir", false], ["ollama-url", "ollamaUrl", true], ["ppocr-dir", "ppocrDir", true]] as const) {
@@ -78,8 +164,10 @@ fl.value = prefs.fallbackLang;
 fl.addEventListener("change", () => { prefs.fallbackLang = fl.value; savePrefs(); runCheck(); });
 
 function showHints() {
-  $("dir-hint").textContent = directionHint(prefs.direction, prefs);
-  $("speed-hint").textContent = speedHint(prefs.translateFast, prefs);
+  const hint = directionHint(prefs.direction, prefs);
+  $("direction").title = hint;
+  $("dir-hint").textContent = `글 방향: ${hint}`;
+  drawTranslate();
 }
 for (const r of document.querySelectorAll<HTMLInputElement>("input[name=dir]")) {
   r.checked = r.value === prefs.direction;
@@ -91,28 +179,16 @@ for (const r of document.querySelectorAll<HTMLInputElement>("input[name=dir]")) 
     runCheck();
   });
 }
-
-const thenTr = $<HTMLInputElement>("then-translate");
-thenTr.checked = prefs.thenTranslate;
-thenTr.addEventListener("change", () => { prefs.thenTranslate = thenTr.checked; savePrefs(); });
-for (const r of document.querySelectorAll<HTMLInputElement>("input[name=speed]")) {
-  r.checked = (r.value === "fast") === prefs.translateFast;
+for (const r of document.querySelectorAll<HTMLInputElement>("input[name=tview]")) {
+  r.checked = r.value === ui.textView;
   r.addEventListener("change", () => {
     if (!r.checked) return;
-    prefs.translateFast = r.value === "fast";
-    savePrefs();
-    showHints();
-    runCheck();
+    ui.textView = r.value as typeof ui.textView;
+    renderStage();
   });
 }
 showHints();
 initModels(() => { showHints(); runCheck(); });
-$("pick-models").addEventListener("click", () => {
-  ui.selected = "";
-  render();
-  $("models").scrollIntoView();
-  $("model-horizontal").focus();
-});
 $("r-lang").append(...["auto", ...Object.keys(LANG_LABEL)].map((code) => {
   const o = document.createElement("option");
   o.value = code;
@@ -121,24 +197,20 @@ $("r-lang").append(...["auto", ...Object.keys(LANG_LABEL)].map((code) => {
 }));
 
 // drag and drop: Tauri gives real paths
-const drop = $("drop");
 getCurrentWebview().onDragDropEvent((e) => {
   const p = e.payload;
-  if (p.type === "enter" || p.type === "over") drop.classList.add("over");
-  else drop.classList.remove("over");
+  document.body.classList.toggle("over", p.type === "enter" || p.type === "over");
   if (p.type === "drop" && p.paths.length) addPaths(p.paths);
 });
 
-$("recheck").addEventListener("click", runCheck);
-$("ready-pill").addEventListener("click", () => { ui.selected = ""; render(); runCheck(); });
-
 // ---- run ----
 $("start").addEventListener("click", async () => {
-  if (busy()) return;
-  if (!ui.state.items.length) return toast("먼저 이미지나 폴더를 넣으세요");
-  if (!prefs.outDir) return toast("결과를 저장할 폴더를 고르세요");
-  ui.state = startJob(ui.state, prefs.thenTranslate);
+  const why = startReason();
+  if (why) return toast(why);
+  if (!prefs.outDir) { openSheet("settings"); return toast("결과를 저장할 폴더를 고르세요"); }
+  ui.state = startJob(ui.state, prefs.translate !== "off");
   ui.flowOverride = {};
+  ui.follow = true;
   render();
   try {
     await invoke("start_job", { files: ui.state.items.map((i) => i.file), settings: engineSettings() });
@@ -149,7 +221,7 @@ $("start").addEventListener("click", async () => {
 });
 async function translate(files: string[]) {
   if (busy() || !files.length) return;
-  if (!prefs.outDir) return toast("결과를 저장할 폴더를 고르세요");
+  if (!prefs.outDir) { openSheet("settings"); return toast("결과를 저장할 폴더를 고르세요"); }
   const items = ui.state.items.filter((i) => files.includes(i.file)).map((i) => ({ file: i.file, output: i.output, lang: i.langChoice }));
   ui.state = startTranslate(ui.state, files);
   render();
@@ -172,16 +244,22 @@ $("clear").addEventListener("click", () => {
   ui.state = { items: [], job: idleJob() };
   ui.selected = "";
   ui.images.clear();
+  ui.thumbs.clear();
   render();
 });
 $("open-out").addEventListener("click", () => invoke("reveal", { path: prefs.outDir }).catch((e) => toast(String(e))));
+$("progress-text").addEventListener("click", () => {
+  if (!$("status").classList.contains("err")) return;
+  ui.expanded = !ui.expanded;
+  render();
+});
 
 listen<EngineEvent>("engine", (e) => {
   const before = ui.state.job.phase;
   ui.state = applyEvent(ui.state, e.payload);
-  if (e.payload.type === "result" && !ui.selected) ui.selected = e.payload.file;
+  if (ui.follow && (e.payload.type === "start" || e.payload.type === "translate_start")) ui.selected = e.payload.file;
   if (e.payload.type === "ended") {
-    if (ui.state.job.problems.length) { ui.selected = ""; runCheck(); }
+    if (ui.state.job.problems.length) { openSheet("check"); runCheck(); }
     if (before !== "finished") finishedToast();
   }
   render();
@@ -191,7 +269,7 @@ listen<string[]>("open-paths", (e) => addPaths(e.payload)); // the app was start
 
 function finishedToast() {
   const c = counts(ui.state.items);
-  if (ui.state.job.error) toast("끝나지 못했습니다: 아래 내용을 확인하세요");
+  if (ui.state.job.error) toast("끝나지 못했습니다: 아래 상태줄을 눌러 내용을 확인하세요");
   else if (ui.state.job.problems.length) toast("준비가 안 돼 시작하지 않았습니다");
   else if (ui.state.job.kind === "translate") toast(`번역 ${ui.state.job.stopped ? "중단" : "끝"}: ${trCounts()}`);
   else toast(`${ui.state.job.stopped ? "중단" : "끝"}: 완료 ${c.done + c.loop}, 오류 ${c.error}`);
@@ -206,7 +284,6 @@ $("t-copy").addEventListener("click", () => {
   const item = ui.state.items.find((i) => i.file === ui.selected);
   if (item?.translation) copy(item.translation, "번역을");
 });
-
 $("r-flow").addEventListener("click", () => {
   const item = ui.state.items.find((i) => i.file === ui.selected);
   if (!item) return;
@@ -221,19 +298,21 @@ $("r-reveal").addEventListener("click", () => {
   const item = ui.state.items.find((i) => i.file === ui.selected);
   if (item?.output) invoke("reveal", { path: item.output }).catch((e) => toast(String(e)));
 });
-$("r-back").addEventListener("click", () => { ui.selected = ""; render(); });
 
 // keyboard: up/down through the list
 document.addEventListener("keydown", (e) => {
-  if (!(e.key === "ArrowDown" || e.key === "ArrowUp") || !ui.state.items.length) return;
-  if ((e.target as HTMLElement).closest("input, select, textarea, pre")) return;
+  if (!(e.key === "ArrowDown" || e.key === "ArrowUp") || !ui.state.items.length || !$("sheet").hidden) return;
+  if ((e.target as HTMLElement).closest("input, select, textarea, .text-body, .menu")) return;
   const idx = ui.state.items.findIndex((i) => i.file === ui.selected);
   const next = Math.max(0, Math.min(ui.state.items.length - 1, idx + (e.key === "ArrowDown" ? 1 : -1)));
   ui.selected = ui.state.items[next].file;
+  ui.follow = false;
   e.preventDefault();
   render();
+  document.querySelector<HTMLElement>("#list [aria-current=true]")?.scrollIntoView({ block: "nearest" });
 });
 
+onChecked(render);
 applyTheme();
 render();
 runCheck();

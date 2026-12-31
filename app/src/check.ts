@@ -22,19 +22,20 @@ export interface CheckRow {
   commands: { label: string; cmd: string }[];
   pickPpocr?: boolean;
   fold?: boolean; // commands behind a "설치 명령 보기" toggle
+  model?: string; // the model id of a model row (the title says what it is for)
 }
 
-const ROLE: Record<string, string> = { vertical: "세로 글 모델", horizontal: "가로 글 모델", both: "세로·가로 글 모델" };
+const ROLE: Record<string, string> = { vertical: "세로 글 읽기", horizontal: "가로 글 읽기", both: "세로·가로 글 읽기" };
 const TRANSLATE_ROLE: Record<string, string> = {
-  translate: "번역 모델 (모든 언어)", translate_main: "번역 모델 (영어·일본어·중국어)",
-  translate_other: "번역 모델 (그 밖의 언어)", translate_fast: "번역 모델 ('빠르게')",
+  translate: "번역 · 정확하게 (모든 언어)", translate_main: "번역 · 정확하게 (영어·일본어·중국어)",
+  translate_other: "번역 · 그 밖의 언어", translate_fast: "번역 · 빠르게",
 };
 
 /** The row of an installed model: "있음", or "주의" when it cannot see images (reading) or is too big for this PC. */
 function installedRow(rep: CheckReport, title: string, name: string, reads: boolean): CheckRow {
   const notes = modelNotes(name, reads, rep.installed, rep.memory);
   return {
-    kind: notes.some((n) => n.warn) ? "warn" : "ok", title,
+    kind: notes.some((n) => n.warn) ? "warn" : "ok", title, model: name,
     detail: ["설치되어 있습니다", ...notes.map((n) => n.text)].join(". "), commands: [],
   };
 }
@@ -51,11 +52,11 @@ export function checkRows(rep: CheckReport, fastModel = DEFAULT_MODEL.translateM
       commands: o.error.includes("거부") ? [] : [{ label: "명령을", cmd: "ollama serve" }],
     });
   for (const m of rep.models) {
-    const title = `${ROLE[m.role] ?? "모델"}: ${m.name}`;
-    if (m.present === null) rows.push({ kind: "off", title, detail: "Ollama 가 켜져야 확인할 수 있습니다", commands: [] });
-    else if (m.cloud) rows.push({ kind: "bad", title, detail: "클라우드 모델이라 쓰지 않습니다(이미지가 이 PC 밖으로 나갑니다)", commands: [] });
+    const title = ROLE[m.role] ?? "읽기 모델";
+    if (m.present === null) rows.push({ kind: "off", title, model: m.name, detail: "Ollama 가 켜져야 확인할 수 있습니다", commands: [] });
+    else if (m.cloud) rows.push({ kind: "bad", title, model: m.name, detail: "클라우드 모델이라 쓰지 않습니다(이미지가 이 PC 밖으로 나갑니다)", commands: [] });
     else if (m.present) rows.push(installedRow(rep, title, m.name, m.role !== "vertical"));
-    else rows.push({ kind: "bad", title, detail: "설치되어 있지 않습니다. 아래 명령으로 받으세요(인터넷 사용).", commands: [{ label: "설치 명령을", cmd: m.install }] });
+    else rows.push({ kind: "bad", title, model: m.name, detail: "설치되어 있지 않습니다. 아래 명령으로 받으세요(인터넷 사용).", commands: [{ label: "설치 명령을", cmd: m.install }] });
   }
   const p = rep.ppocr;
   const title = "PP-OCRv5 (반복 루프 대체용, CPU)";
@@ -90,15 +91,15 @@ export function checkRows(rep: CheckReport, fastModel = DEFAULT_MODEL.translateM
     });
   }
   for (const m of rep.translate_models) {
-    const title = `${TRANSLATE_ROLE[m.role] ?? "번역 모델"}: ${m.name}`;
-    if (m.present === null) rows.push({ kind: "off", title, detail: "Ollama 가 켜져야 확인할 수 있습니다", commands: [] });
-    else if (m.cloud) rows.push({ kind: "warn", title, detail: "클라우드 모델이라 번역에 쓰지 않습니다. 읽기는 됩니다.", commands: [] });
+    const title = TRANSLATE_ROLE[m.role] ?? "번역";
+    if (m.present === null) rows.push({ kind: "off", title, model: m.name, detail: "Ollama 가 켜져야 확인할 수 있습니다", commands: [] });
+    else if (m.cloud) rows.push({ kind: "warn", title, model: m.name, detail: "클라우드 모델이라 번역에 쓰지 않습니다. 읽기는 됩니다.", commands: [] });
     else if (m.present) rows.push(installedRow(rep, title, m.name, false));
     else {
       rows.push({
-        kind: "warn", title,
+        kind: "warn", title, model: m.name,
         detail: "설치되어 있지 않아 이 언어는 번역할 수 없습니다. 읽기는 됩니다."
-          + (m.role === "translate_fast" || m.name === fastModel ? "" : ` 번역 속도에서 '빠르게'를 고르면 이 모델 대신 ${fastModel === DEFAULT_MODEL.translateModelFast ? `작은 모델(${fastModel})로` : `${fastModel} 로`} 번역합니다(그 모델이 설치되어 있어야 합니다).`),
+          + (m.role === "translate_fast" || m.name === fastModel ? "" : ` 번역에서 '빠르게'를 고르면 이 모델 대신 ${fastModel === DEFAULT_MODEL.translateModelFast ? `작은 모델(${fastModel})로` : `${fastModel} 로`} 번역합니다(그 모델이 설치되어 있어야 합니다).`),
         commands: [{ label: "설치 명령을", cmd: m.install }],
       });
     }

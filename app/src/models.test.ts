@@ -23,7 +23,7 @@ test("reading: vision models first, the others in their own group, the default o
 
 test("translation: every installed model in one group; 'other languages' follows the main model unless picked", () => {
   const g = modelGroups("translateModelOther", "", LIST);
-  expect(g[0].options).toEqual([{ value: "", label: "'언어에 맞게' 모델과 같게 (기본값)" }]);
+  expect(g[0].options).toEqual([{ value: "", label: "'정확하게' 모델과 같게 (기본값)" }]);
   expect(g[1]).toMatchObject({ label: "설치된 모델" });
   expect(g[1].options.map((o) => o.value)).toEqual(["eye:7b", Q, "text:4b", "old:1b"]);
 });

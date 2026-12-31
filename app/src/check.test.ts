@@ -95,7 +95,7 @@ test("a missing translation model is a warning with its install command: reading
   const [row] = checkRows(rep({ translate_models: [
     { name: HY, role: "translate", present: false, cloud: false, install: `ollama pull ${HY}` },
   ] })).slice(-1);
-  expect(row).toMatchObject({ kind: "warn", title: `번역 모델 (모든 언어): ${HY}` });
+  expect(row).toMatchObject({ kind: "warn", title: "번역 · 정확하게 (모든 언어)", model: HY });
   expect(row.detail).toContain("읽기는 됩니다");
   expect(row.detail).toContain("'빠르게'를 고르면 이 모델 대신 작은 모델(gemma4:latest)로 번역합니다(그 모델이 설치되어 있어야 합니다)");
   expect(row.commands[0].cmd).toBe(`ollama pull ${HY}`);
@@ -105,14 +105,14 @@ test("the fast model and a split pair get their own labels", () => {
   const fast = checkRows(rep({ translate_models: [
     { name: "gemma4:latest", role: "translate_fast", present: false, cloud: false, install: "ollama pull gemma4:latest" },
   ] })).slice(-1)[0];
-  expect(fast.title).toBe("번역 모델 ('빠르게'): gemma4:latest");
+  expect(fast).toMatchObject({ title: "번역 · 빠르게", model: "gemma4:latest" });
   expect(fast.detail).not.toContain("빠르게");
   const [main, other] = checkRows(rep({ translate_models: [
     { name: "a:1b", role: "translate_main", present: true, cloud: false, install: "ollama pull a:1b" },
     { name: "b:1b", role: "translate_other", present: true, cloud: false, install: "ollama pull b:1b" },
   ] })).slice(-2);
-  expect(main.title).toBe("번역 모델 (영어·일본어·중국어): a:1b");
-  expect(other.title).toBe("번역 모델 (그 밖의 언어): b:1b");
+  expect(main).toMatchObject({ title: "번역 · 정확하게 (영어·일본어·중국어)", model: "a:1b" });
+  expect(other).toMatchObject({ title: "번역 · 그 밖의 언어", model: "b:1b" });
 });
 
 test("the model offered instead of a missing one is the picked fast model, and not that same model", () => {
@@ -129,7 +129,7 @@ test("a picked model that is installed but cannot see images, or is too big, is 
     installed: [{ name: "text:4b", size: 3e9, vision: false }, { name: "huge:1t", size: 400e9, vision: false },
       { name: "big:30b", size: 19.5e9, vision: false }],
   }));
-  expect(rows[1]).toMatchObject({ kind: "warn", title: "가로 글 모델: text:4b" });
+  expect(rows[1]).toMatchObject({ kind: "warn", title: "가로 글 읽기", model: "text:4b" });
   expect(rows[1].detail).toContain("비전 기능이 없");
   expect(rows.at(-2)).toMatchObject({ kind: "warn", detail: expect.stringContaining("메모리") });
   expect(rows.at(-1)).toMatchObject({ kind: "ok", detail: expect.stringContaining("느립니다") });
@@ -137,5 +137,5 @@ test("a picked model that is installed but cannot see images, or is too big, is 
 
 test("one model for both directions", () => {
   const rows = checkRows(rep({ models: [{ name: V, role: "both", present: true, cloud: false, install: "" }] }));
-  expect(rows[1].title).toBe(`세로·가로 글 모델: ${V}`);
+  expect(rows[1]).toMatchObject({ title: "세로·가로 글 읽기", model: V });
 });

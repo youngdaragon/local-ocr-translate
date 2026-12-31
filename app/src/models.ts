@@ -20,7 +20,7 @@ export function modelGroups(slot: ModelSlot, picked: string, installed: Installe
   const standard = DEFAULT_MODEL[slot];
   const top = [{
     value: "",
-    label: standard ? `${standard} (기본값${has(standard) ? "" : ", 설치 안 됨"})` : "'언어에 맞게' 모델과 같게 (기본값)",
+    label: standard ? `${standard} (기본값${has(standard) ? "" : ", 설치 안 됨"})` : "'정확하게' 모델과 같게 (기본값)",
   }];
   if (picked && !installed?.some((m) => m.name === picked)) {
     top.push({ value: picked, label: installed ? `${picked} (설치 안 됨)` : picked });
