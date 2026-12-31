@@ -1,7 +1,7 @@
 import { type CheckRow } from "./check";
 import { migratePrefs } from "./prefs";
 import {
-  chooseTranslate, pairParagraphs, splitChecks, stageMode, startBlock, translateChoices, translateSettings,
+  chooseTranslate, missingReason, pairParagraphs, splitChecks, stageMode, startBlock, translateChoices, translateSettings,
 } from "./screen";
 
 describe("translation choice: one setting for off / accurate / fast", () => {
@@ -103,6 +103,12 @@ describe("check rows", () => {
   test("nothing missing: no row to fix", () => {
     expect(splitChecks([row("ok", "Ollama")]).must).toBeUndefined();
   });
+
+  test("what blocks reading: the first missing row, else what the engine said (a save folder on another PC has no row)", () => {
+    expect(missingReason([row("ok", "Ollama"), row("bad", "가로 글 읽기")], ["x"])).toBe("가로 글 읽기");
+    expect(missingReason([row("ok", "Ollama"), row("opt", "c")], ["출력 폴더는 이 PC 안이어야 한다: y"])).toBe("출력 폴더는 이 PC 안이어야 한다: y");
+    expect(missingReason([row("ok", "Ollama")], [])).toBe("필요한 모델");
+  });
 });
 
 describe("text under its translation", () => {
@@ -114,12 +120,9 @@ describe("text under its translation", () => {
     expect(pairParagraphs("A\n\nB", "가나")).toBeNull();
   });
 
-  test("one paragraph each: line by line when both have the same number of lines", () => {
-    expect(pairParagraphs("A\nB", "가\n나")).toEqual([{ o: "A", k: "가" }, { o: "B", k: "나" }]);
-  });
-
-  test("one paragraph each with different numbers of lines: no pairing", () => {
-    expect(pairParagraphs("A\nB\nC", "가\n나")).toBeNull();
+  test("one paragraph each: the whole paragraph under the whole translation, never line by line (the engine translates a paragraph as one piece, so its lines need not match)", () => {
+    expect(pairParagraphs("A\nB", "나\n가")).toEqual([{ o: "A\nB", k: "나\n가" }]);
+    expect(pairParagraphs("A\nB\nC", "가\n나")).toEqual([{ o: "A\nB\nC", k: "가\n나" }]);
   });
 
   test("no translation yet: the paragraphs alone", () => {

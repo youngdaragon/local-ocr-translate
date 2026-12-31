@@ -66,17 +66,18 @@ export function splitChecks(rows: CheckRow[]) {
   return { need, ok: rows.filter((r) => r.kind === "ok"), must: need.find((r) => r.kind === "bad") };
 }
 
+/** What blocks reading, in words: the first missing row, else the engine's own first problem (some have no row). */
+export function missingReason(rows: CheckRow[], problems: string[]) {
+  return splitChecks(rows).must?.title ?? problems[0] ?? "필요한 모델";
+}
+
 const paragraphs = (t: string) => t.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
 
-/** Each paragraph (or, for one block each, each line) of the text with its translation under it; null when they do not
- * line up. */
+/** Each paragraph of the text with its translation under it; null when they do not line up. The engine translates a
+ * paragraph as one piece, so lines inside it are not matched. */
 export function pairParagraphs(text: string, translation: string): { o: string; k: string }[] | null {
   const o = paragraphs(text);
   if (!translation) return o.map((p) => ({ o: p, k: "" }));
   const k = paragraphs(translation);
-  if (o.length === 1 && k.length === 1) { // one block each (the models often write no blank lines): line by line
-    const ol = o[0].split("\n").filter((l) => l.trim()), kl = k[0].split("\n").filter((l) => l.trim());
-    return ol.length === kl.length ? ol.map((l, i) => ({ o: l, k: kl[i] })) : null;
-  }
   return k.length === o.length ? o.map((p, i) => ({ o: p, k: k[i] })) : null;
 }
