@@ -74,13 +74,14 @@ function renderStatus(why: string) {
     err = !!job.error || !!job.unloadFailed || job.problems.length > 0;
     msg = job.error || (job.problems.length ? `준비가 안 돼 시작하지 않았습니다: ${job.problems.join(", ")}`
       : `${job.stopped ? "중단했습니다" : "끝났습니다"}: ${summary(c)}${trCounts() ? `. ${trCounts()}` : ""}${job.unloadFailed ? `. 모델을 내리지 못했습니다: ollama stop ${job.unloadFailed}` : ""}`);
+    if (!err && why && ui.state.items.length) msg = `${msg}. ${why}`; // something changed since: say why it cannot start again
   } else {
     msg = job.message;
   }
   const m = $("progress-text");
   m.textContent = msg;
   m.title = err ? "눌러서 전체 내용 보기" : msg;
-  m.className = `msg${err ? " err" : ""}${job.phase === "idle" && why ? " blocked" : ""}`;
+  m.className = `msg${err ? " err" : ""}${!running && why ? " blocked" : ""}`;
   const status = $("status");
   status.classList.toggle("err", err);
   if (!err) ui.expanded = false;
@@ -105,7 +106,9 @@ function renderList() {
     list.replaceChildren(li);
     return;
   }
+  const hadFocus = list.contains(document.activeElement);
   list.replaceChildren(...ui.state.items.map(renderRow));
+  if (hadFocus) list.querySelector<HTMLElement>("[aria-current=true]")?.focus(); // redrawn rows: keep the keyboard place
   observeThumbs(list);
 }
 
@@ -151,6 +154,14 @@ function renderRow(i: Item) {
 // thumbnails: read only when the row is on screen, one at a time, and kept small
 let observer: IntersectionObserver | null = null;
 let queue = Promise.resolve();
+let thumbGen = 0; // bumped when the list is cleared, so a thumbnail still on its way is dropped
+
+/** Forget every picture read so far (the list was cleared). */
+export function clearPictures() {
+  thumbGen++;
+  ui.images.clear();
+  ui.thumbs.clear();
+}
 function observeThumbs(list: HTMLElement) {
   if (typeof IntersectionObserver === "undefined") return;
   observer?.disconnect();
@@ -162,15 +173,17 @@ function observeThumbs(list: HTMLElement) {
       const file = pic.dataset.file!;
       if (ui.thumbs.has(file)) continue;
       ui.thumbs.set(file, "");
-      queue = queue.then(() => loadThumb(file)).catch(() => {});
+      const gen = thumbGen;
+      queue = queue.then(() => gen === thumbGen ? loadThumb(file, gen) : undefined).catch(() => {});
     }
   }, { root: list, rootMargin: "200px" });
   for (const pic of list.querySelectorAll<HTMLElement>(".pic[data-file]")) if (!ui.thumbs.get(pic.dataset.file!)) observer.observe(pic);
 }
 
-async function loadThumb(file: string) {
+async function loadThumb(file: string, gen: number) {
   const full = ui.images.get(file) || await invoke<string>("read_image", { path: file });
   const small = await shrink(full, 240);
+  if (gen !== thumbGen) return;
   ui.thumbs.set(file, small);
   for (const pic of document.querySelectorAll<HTMLElement>("#list .pic[data-file]")) {
     const img = pic.querySelector("img");
@@ -198,6 +211,7 @@ function shrink(src: string, max: number): Promise<string> {
 }
 
 // ---- picture area and text ----
+const KEEP_IMAGES = 8;
 export async function renderStage() {
   const mode = stageMode(ui.ready, ui.state.items.length);
   $("setup").hidden = mode !== "setup";
@@ -219,11 +233,17 @@ export async function renderStage() {
   const cap = $("r-img-note");
   if (!ui.images.has(item.file)) {
     ui.images.set(item.file, "");
+    img.hidden = true; // not the previous page's picture while this one loads
     cap.textContent = "";
     try {
-      ui.images.set(item.file, await invoke<string>("read_image", { path: item.file }));
+      const src = await invoke<string>("read_image", { path: item.file });
+      if (ui.images.has(item.file)) ui.images.set(item.file, src); // the list may have been cleared meanwhile
+      for (const k of ui.images.keys()) { // keep only the last few full pictures: a run shows every page in turn
+        if (ui.images.size <= KEEP_IMAGES) break;
+        if (k !== item.file) ui.images.delete(k);
+      }
     } catch (e) {
-      cap.textContent = `미리보기를 열 수 없습니다: ${String(e)}`;
+      if (ui.selected === item.file) cap.textContent = `미리보기를 열 수 없습니다: ${String(e)}`;
     }
   }
   if (ui.selected !== item.file) return;
@@ -299,7 +319,7 @@ function renderText(item: Item | undefined) {
   flow.disabled = !item.text;
   tRun.disabled = busy() || !isRead(item);
   tRun.textContent = item.trStatus === "none" ? "이 장 번역" : "다시 번역";
-  const saved = item.output && item.text ? item.output : "";
+  const saved = isRead(item) ? item.output : ""; // a page read to no text is saved too, as an empty file
   reveal.disabled = !saved;
   reveal.textContent = saved ? `저장된 파일: ${baseName(saved)}` : "";
   reveal.title = saved ? `${saved} 위치 열기` : "";

@@ -56,3 +56,53 @@ test("ready, nothing added: the drop area with the three-step guide", async () =
   expect(document.querySelectorAll(".guide li")).toHaveLength(3);
   expect(el("start").title).toBe("먼저 이미지를 넣으세요");
 });
+
+test("after a run, a new reason not to start shows in the status line, not only in the button's title", async () => {
+  const w = await openWindow();
+  w.ui.ready = false;
+  w.ui.missing = "가로 글 읽기";
+  w.add(["C:\\a\\p1.png"]);
+  w.ui.state = { ...w.ui.state, job: { ...w.ui.state.job, phase: "finished" } };
+  w.render();
+  expect(el("progress-text").textContent).toContain("가로 글 읽기");
+});
+
+test("a page read to no text still offers its saved file", async () => {
+  const w = await openWindow();
+  w.ui.ready = true;
+  w.add(["C:\\a\\p1.png"]);
+  w.ui.state.items[0] = { ...w.ui.state.items[0], status: "done", output: "C:\\out\\p1.txt", text: "" };
+  w.render();
+  expect(el("r-reveal").disabled).toBe(false);
+});
+
+test("moving to a page whose picture is still loading does not leave the previous page's picture", async () => {
+  const w = await openWindow();
+  const { invoke } = await import("@tauri-apps/api/core");
+  w.ui.ready = true;
+  w.add(["C:\\a\\p1.png", "C:\\a\\p2.png"]);
+  w.ui.images.set("C:\\a\\p1.png", "data:image/png;base64,AAAA");
+  w.render();
+  expect(el("r-img").hidden).toBe(false);
+  vi.mocked(invoke).mockReturnValueOnce(new Promise(() => {}));
+  w.ui.selected = "C:\\a\\p2.png";
+  w.render();
+  expect(el("r-img").hidden).toBe(true);
+});
+
+test("a picture that fails late does not put its error under the page shown by then", async () => {
+  const w = await openWindow();
+  const { invoke } = await import("@tauri-apps/api/core");
+  w.ui.ready = true;
+  w.add(["C:\\a\\p1.png", "C:\\a\\p2.png"]);
+  w.ui.images.set("C:\\a\\p1.png", "data:image/png;base64,AAAA");
+  let fail = (_: Error) => {};
+  vi.mocked(invoke).mockReturnValueOnce(new Promise((_, rej) => (fail = rej)));
+  w.ui.selected = "C:\\a\\p2.png";
+  w.render();
+  w.ui.selected = "C:\\a\\p1.png";
+  w.render();
+  fail(new Error("gone"));
+  await new Promise((r) => setTimeout(r, 0));
+  expect(el("r-img-note").textContent).toBe("");
+});

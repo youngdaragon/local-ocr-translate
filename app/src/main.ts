@@ -16,7 +16,7 @@ import {
   startTranslate, type EngineEvent,
 } from "./state";
 import { busy, ui } from "./ui";
-import { render, renderStage, startReason, trCounts } from "./view";
+import { clearPictures, render, renderStage, startReason, trCounts } from "./view";
 
 // ---- theme ----
 function applyTheme() {
@@ -34,8 +34,10 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme
 // ---- side sheet: readiness, models, settings ----
 type Tab = "check" | "models" | "settings";
 let sheetOpener: HTMLElement | null = null;
-function openSheet(tab: Tab) {
-  if ($("sheet").hidden) sheetOpener = document.activeElement as HTMLElement | null;
+const BEHIND = [".top", ".work", ".status"];
+function openSheet(tab: Tab, opener?: HTMLElement) {
+  if ($("sheet").hidden) sheetOpener = opener ?? document.activeElement as HTMLElement | null;
+  for (const s of BEHIND) document.querySelector(s)?.toggleAttribute("inert", true); // keyboard stays in the sheet
   $("sheet").hidden = false;
   $("scrim").hidden = false;
   for (const t of ["check", "models", "settings"] as Tab[]) {
@@ -45,11 +47,20 @@ function openSheet(tab: Tab) {
   $(`tab-${tab}`).focus();
 }
 function closeSheet() {
+  for (const s of BEHIND) document.querySelector(s)?.toggleAttribute("inert", false);
   $("sheet").hidden = true;
   $("scrim").hidden = true;
   sheetOpener?.focus();
 }
-for (const t of ["check", "models", "settings"] as Tab[]) $(`tab-${t}`).addEventListener("click", () => openSheet(t));
+const TABS: Tab[] = ["check", "models", "settings"];
+for (const t of TABS) {
+  $(`tab-${t}`).addEventListener("click", () => openSheet(t));
+  $(`tab-${t}`).addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    openSheet(TABS[(TABS.indexOf(t) + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length]);
+  });
+}
 $("sheet-close").addEventListener("click", closeSheet);
 $("scrim").addEventListener("click", closeSheet);
 $("open-settings").addEventListener("click", () => openSheet("models"));
@@ -78,6 +89,7 @@ function drawTranslate() {
       Object.assign(prefs, chooseTranslate(prefs, c.value as TranslateMode));
       savePrefs();
       drawTranslate();
+      document.querySelector<HTMLInputElement>("#tr-choices input:checked")?.focus(); // redrawn: keep the keyboard place
       render();
       runCheck();
     });
@@ -102,7 +114,7 @@ function toggleMenu(show = $("tr-menu").hidden) {
   if (show) document.querySelector<HTMLInputElement>("#tr-choices input:checked")?.focus();
 }
 $("tr-button").addEventListener("click", () => toggleMenu());
-$("tr-models").addEventListener("click", () => { toggleMenu(false); openSheet("models"); });
+$("tr-models").addEventListener("click", () => { toggleMenu(false); openSheet("models", $("tr-button")); });
 document.addEventListener("click", (e) => {
   if (!$("tr-menu").hidden && !(e.target as HTMLElement).closest(".menu-wrap")) toggleMenu(false);
 });
@@ -120,6 +132,7 @@ async function addPaths(paths: string[]) {
     prefs.outDir = defaultOutDir(r.files[0]);
     $<HTMLInputElement>("out-dir").value = prefs.outDir;
     savePrefs();
+    runCheck(); // the check also looks at the save folder
   }
   if (r.skipped.length) toast(`${r.skipped.length}개는 건너뜀: ${r.skipped[0].reason}`);
   else if (r.files.length) toast(`이미지 ${r.files.length}장을 넣었습니다`);
@@ -140,7 +153,7 @@ $("pick-folder").addEventListener("click", pickFolder);
 $("drop-folder").addEventListener("click", pickFolder);
 $("pick-out").addEventListener("click", async () => {
   const r = await open({ directory: true, multiple: false, defaultPath: prefs.outDir || undefined });
-  if (typeof r === "string") setPref("outDir", r, "out-dir");
+  if (typeof r === "string") setPref("outDir", r, "out-dir", true);
 });
 $("pick-ppocr").addEventListener("click", async () => {
   const r = await open({ directory: true, multiple: false });
@@ -154,7 +167,7 @@ function setPref(key: "outDir" | "ollamaUrl" | "ppocrDir", value: string, inputI
   render();
   if (recheck) runCheck();
 }
-for (const [id, key, recheck] of [["out-dir", "outDir", false], ["ollama-url", "ollamaUrl", true], ["ppocr-dir", "ppocrDir", true]] as const) {
+for (const [id, key, recheck] of [["out-dir", "outDir", true], ["ollama-url", "ollamaUrl", true], ["ppocr-dir", "ppocrDir", true]] as const) {
   const el = $<HTMLInputElement>(id);
   el.value = prefs[key];
   el.addEventListener("change", () => setPref(key, el.value.trim(), id, recheck));
@@ -243,8 +256,7 @@ $("clear").addEventListener("click", () => {
   if (busy()) return;
   ui.state = { items: [], job: idleJob() };
   ui.selected = "";
-  ui.images.clear();
-  ui.thumbs.clear();
+  clearPictures();
   render();
 });
 $("open-out").addEventListener("click", () => invoke("reveal", { path: prefs.outDir }).catch((e) => toast(String(e))));
@@ -263,6 +275,7 @@ listen<EngineEvent>("engine", (e) => {
     if (before !== "finished") finishedToast();
   }
   render();
+  if (ui.follow) document.querySelector<HTMLElement>("#list [aria-current=true]")?.scrollIntoView({ block: "nearest" });
 });
 listen("closing", () => ($("closing").hidden = false));
 listen<string[]>("open-paths", (e) => addPaths(e.payload)); // the app was started again with files

@@ -6,7 +6,7 @@ import { $, copy } from "./dom";
 import { showModels } from "./model-view";
 import { DEFAULT_MODEL } from "./models";
 import { engineSettings, prefs } from "./prefs";
-import { modelName, splitChecks } from "./screen";
+import { missingReason, modelName, splitChecks } from "./screen";
 import { ui } from "./ui";
 
 let rows: CheckRow[] = [];
@@ -44,7 +44,7 @@ export async function runCheck() {
   rows = checkRows(rep, prefs.translateModelFast || DEFAULT_MODEL.translateModelFast);
   problems = rep.problems;
   ui.ready = rep.ready;
-  ui.missing = rep.ready ? "" : (splitChecks(rows).must?.title ?? "필요한 모델");
+  ui.missing = rep.ready ? "" : missingReason(rows, problems);
   draw();
 }
 
@@ -167,7 +167,14 @@ export function renderSetup() {
     : "아래 것이 없으면 이미지를 읽을 수 없습니다. 명령을 복사해 터미널에서 실행한 뒤 다시 확인을 누르세요. 이 앱은 아무것도 내려받지 않습니다.";
   const box = $("setup-must");
   box.replaceChildren();
-  if (first) {
+  const setting = !must && problems.length > 0 && !engineError;
+  if (setting) { // blocked by something with no row of its own (a save folder on another PC)
+    const card = el("section", "must");
+    const top = el("div", "must-top");
+    top.append(el("h2", "", "고쳐야 할 설정"));
+    card.append(top, el("p", "", problems[0]));
+    box.append(card);
+  } else if (first) {
     const card = el("section", "must");
     const top = el("div", "must-top");
     top.append(el("h2", "", first.title));
@@ -180,7 +187,7 @@ export function renderSetup() {
     for (const c of first.commands) card.append(commandRow(c));
     box.append(card);
   }
-  const more = need.length - (first ? 1 : 0);
+  const more = need.length - (first && !setting ? 1 : 0);
   $("setup-more").textContent = more > 0 ? `그 밖에 확인할 것 ${more}개 보기` : "준비 상태 자세히";
   $("setup-ok").replaceChildren(...ok.map((r) => el("li", "", `✓ ${r.title}`)));
 }
