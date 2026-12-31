@@ -9,8 +9,9 @@ async function openWindow() {
   document.body.innerHTML = new DOMParser().parseFromString(page, "text/html").body.innerHTML;
   const { ui } = await import("./ui");
   const { addFiles } = await import("./state");
-  const { render } = await import("./view");
-  return { ui, render, add: (files: string[]) => (ui.state = addFiles(ui.state, files)) };
+  const { render, clearPictures } = await import("./view");
+  const { invoke } = await import("@tauri-apps/api/core");
+  return { ui, render, clearPictures, invoke: vi.mocked(invoke), add: (files: string[]) => (ui.state = addFiles(ui.state, files)) };
 }
 const el = (id: string) => document.getElementById(id) as HTMLButtonElement;
 beforeEach(() => localStorage.clear());
@@ -105,4 +106,106 @@ test("a picture that fails late does not put its error under the page shown by t
   fail(new Error("gone"));
   await new Promise((r) => setTimeout(r, 0));
   expect(el("r-img-note").textContent).toBe("");
+});
+
+// a picture request the test answers later
+function later() {
+  let ok = (_: string) => {}, fail = (_: Error) => {};
+  const p = new Promise<string>((res, rej) => ((ok = res), (fail = rej)));
+  return { p, ok, fail };
+}
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const show = (w: Awaited<ReturnType<typeof openWindow>>, file: string) => { w.ui.selected = file; w.render(); };
+const pages = (n: number) => Array.from({ length: n }, (_, i) => `C:\\a\\p${i + 1}.png`);
+
+test("trimming the kept pictures never drops a page that is still loading", async () => {
+  const w = await openWindow();
+  w.ui.ready = true;
+  const f = pages(10);
+  w.add(f);
+  const b = later(), a = later();
+  w.invoke.mockReturnValueOnce(b.p);
+  show(w, f[1]); // p2 starts loading
+  for (const x of f.slice(2)) w.ui.images.set(x, "data:image/png;base64,KEPT");
+  w.invoke.mockReturnValueOnce(a.p);
+  show(w, f[0]); // p1 starts loading
+  show(w, f[1]); // back to p2, still loading
+  a.ok("data:image/png;base64,P1");
+  await tick();
+  b.ok("data:image/png;base64,P2");
+  await tick();
+  expect(w.ui.images.get(f[1])).toBe("data:image/png;base64,P2");
+  expect(el("r-img").hidden).toBe(false);
+});
+
+test("back on a page still loading: another page's picture error is not shown under it", async () => {
+  const w = await openWindow();
+  w.ui.ready = true;
+  const f = pages(2);
+  w.add(f);
+  const a = later();
+  w.invoke.mockReturnValueOnce(a.p);
+  show(w, f[0]);
+  w.invoke.mockRejectedValueOnce(new Error("gone"));
+  show(w, f[1]);
+  await tick();
+  expect(el("r-img-note").textContent).toContain("gone");
+  show(w, f[0]);
+  expect(el("r-img-note").textContent).toBe("");
+});
+
+test("a picture asked for before the list was cleared does not land on the same path added again", async () => {
+  const w = await openWindow();
+  w.ui.ready = true;
+  const f = pages(1);
+  w.add(f);
+  const old = later(), fresh = later();
+  w.invoke.mockReturnValueOnce(old.p);
+  w.render();
+  w.ui.state = { items: [], job: w.ui.state.job };
+  w.clearPictures();
+  w.render();
+  w.add(f);
+  w.invoke.mockReturnValueOnce(fresh.p);
+  w.render();
+  fresh.ok("data:image/png;base64,NEW");
+  await tick();
+  old.ok("data:image/png;base64,OLD");
+  await tick();
+  expect(w.ui.images.get(f[0])).toBe("data:image/png;base64,NEW");
+});
+
+test("the kept pictures drop the one seen longest ago, not one just looked at again", async () => {
+  const w = await openWindow();
+  w.ui.ready = true;
+  const f = pages(9);
+  w.add(f);
+  for (const x of f.slice(0, 8)) w.ui.images.set(x, `data:image/png;base64,${x.length}`);
+  show(w, f[0]); // seen again
+  w.invoke.mockResolvedValueOnce("data:image/png;base64,P9");
+  show(w, f[8]);
+  await tick();
+  expect(w.ui.images.has(f[0])).toBe(true);
+  expect(w.ui.images.has(f[1])).toBe(false);
+});
+
+test("after a run that ended with an error, a new reason not to start still shows", async () => {
+  const w = await openWindow();
+  w.ui.ready = false;
+  w.ui.missing = "출력 폴더는 이 PC 안이어야 한다";
+  w.add(["C:\\a\\p1.png"]);
+  w.ui.state = { ...w.ui.state, job: { ...w.ui.state.job, phase: "finished", unloadFailed: "qwen2.5vl:7b" } };
+  w.render();
+  expect(el("progress-text").textContent).toContain("출력 폴더는 이 PC 안이어야 한다");
+});
+
+test("redrawing the list keeps focus on the thumbnail that had it, not the page shown", async () => {
+  const w = await openWindow();
+  w.ui.ready = true;
+  const f = pages(2);
+  w.add(f);
+  w.render();
+  (document.querySelectorAll<HTMLElement>("#list .thumb")[1]).focus();
+  w.render();
+  expect((document.activeElement as HTMLElement).title).toBe(f[1]);
 });
