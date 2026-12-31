@@ -2,6 +2,7 @@
 import { $ } from "./dom";
 import { DEFAULT_MODEL, NO_PICKS, modelGroups, modelNotes, type Installed, type Memory, type ModelSlot } from "./models";
 import { prefs, savePrefs } from "./prefs";
+import { modelName } from "./screen";
 
 const MENU: Record<ModelSlot, string> = {
   horizontalModel: "model-horizontal", translateModel: "model-translate",
@@ -24,7 +25,12 @@ function draw() {
   for (const slot of SLOTS) {
     const menu = $<HTMLSelectElement>(MENU[slot]);
     menu.replaceChildren(...modelGroups(slot, prefs[slot], list).flatMap((g) => {
-      const options = g.options.map((o) => new Option(o.label, o.value));
+      const options = g.options.map((o) => {
+        const id = o.value || DEFAULT_MODEL[slot];
+        const opt = new Option(id ? o.label.replace(id, modelName(id)) : o.label, o.value);
+        if (id) opt.title = id;
+        return opt;
+      });
       if (!g.label) return options;
       const group = document.createElement("optgroup");
       group.label = g.label;
