@@ -209,3 +209,27 @@ test("redrawing the list keeps focus on the thumbnail that had it, not the page 
   w.render();
   expect((document.activeElement as HTMLElement).title).toBe(f[1]);
 });
+
+test("pictures arriving late never push out the page being looked at", async () => {
+  const w = await openWindow();
+  w.ui.ready = true;
+  const f = pages(10);
+  w.add(f);
+  w.ui.images.set(f[0], "data:image/png;base64,P1");
+  const waits = f.slice(1, 9).map(() => later());
+  for (const [n, x] of f.slice(1, 9).entries()) { w.invoke.mockReturnValueOnce(waits[n].p); show(w, x); }
+  show(w, f[0]);
+  waits.forEach((d, n) => d.ok(`data:image/png;base64,L${n}`));
+  await tick();
+  expect(w.ui.images.has(f[0])).toBe(true);
+});
+
+test("after a run refused for not being ready, the current reason shows, not the old one", async () => {
+  const w = await openWindow();
+  w.ui.ready = false;
+  w.ui.missing = "가로 글 읽기";
+  w.add(["C:\\a\\p1.png"]);
+  w.ui.state = { ...w.ui.state, job: { ...w.ui.state.job, phase: "finished", problems: ["Ollama 모델 없음: old"] } };
+  w.render();
+  expect(el("progress-text").textContent).toContain("가로 글 읽기");
+});

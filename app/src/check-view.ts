@@ -165,7 +165,7 @@ export function renderSetup() {
   $("setup-title").textContent = engineError ? "OCR 엔진을 실행하지 못했습니다" : "읽기 전에 준비할 것이 있습니다";
   $("setup-lede").textContent = engineError
     ? "앱을 다시 설치하거나, 개발 환경이면 .venv 를 확인하세요. 아래는 엔진이 남긴 내용입니다."
-    : setting ? "아래 설정을 고친 뒤 다시 확인을 누르세요. 저장 폴더는 오른쪽 위 설정의 저장·고급에서 바꿀 수 있습니다."
+    : setting || (first && !first.commands.length) ? "아래 내용을 고친 뒤 다시 확인을 누르세요. 모델, 저장 폴더, Ollama 주소는 오른쪽 위 설정에서 바꿀 수 있습니다."
     : "아래 것이 없으면 이미지를 읽을 수 없습니다. 명령을 복사해 터미널에서 실행한 뒤 다시 확인을 누르세요. 이 앱은 아무것도 내려받지 않습니다.";
   const box = $("setup-must");
   box.replaceChildren();
