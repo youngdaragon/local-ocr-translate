@@ -268,6 +268,7 @@ $("progress-text").addEventListener("click", () => {
 
 listen<EngineEvent>("engine", (e) => {
   const before = ui.state.job.phase;
+  const shown = ui.selected;
   ui.state = applyEvent(ui.state, e.payload);
   if (ui.follow && (e.payload.type === "start" || e.payload.type === "translate_start")) ui.selected = e.payload.file;
   if (e.payload.type === "ended") {
@@ -275,7 +276,7 @@ listen<EngineEvent>("engine", (e) => {
     if (before !== "finished") finishedToast();
   }
   render();
-  if (ui.follow) document.querySelector<HTMLElement>("#list [aria-current=true]")?.scrollIntoView({ block: "nearest" });
+  if (ui.follow && ui.selected !== shown) document.querySelector<HTMLElement>("#list [aria-current=true]")?.scrollIntoView({ block: "nearest" });
 });
 listen("closing", () => ($("closing").hidden = false));
 listen<string[]>("open-paths", (e) => addPaths(e.payload)); // the app was started again with files

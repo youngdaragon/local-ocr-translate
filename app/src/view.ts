@@ -74,7 +74,7 @@ function renderStatus(why: string) {
     err = !!job.error || !!job.unloadFailed || job.problems.length > 0;
     msg = job.error || (job.problems.length ? `준비가 안 돼 시작하지 않았습니다: ${job.problems.join(", ")}`
       : `${job.stopped ? "중단했습니다" : "끝났습니다"}: ${summary(c)}${trCounts() ? `. ${trCounts()}` : ""}${job.unloadFailed ? `. 모델을 내리지 못했습니다: ollama stop ${job.unloadFailed}` : ""}`);
-    if (!err && why && ui.state.items.length) msg = `${msg}. ${why}`; // something changed since: say why it cannot start again
+    if (why && ui.state.items.length && !job.problems.length) msg = `${msg}. ${why}`; // changed since: why it cannot start again
   } else {
     msg = job.message;
   }
@@ -104,11 +104,12 @@ function renderList() {
     li.className = "empty";
     li.textContent = "넣은 이미지가 여기에 쌓입니다";
     list.replaceChildren(li);
+    observer?.disconnect();
     return;
   }
-  const hadFocus = list.contains(document.activeElement);
+  const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).title : "";
   list.replaceChildren(...ui.state.items.map(renderRow));
-  if (hadFocus) list.querySelector<HTMLElement>("[aria-current=true]")?.focus(); // redrawn rows: keep the keyboard place
+  if (focused) [...list.querySelectorAll<HTMLElement>(".thumb")].find((b) => b.title === focused)?.focus(); // keep the keyboard place
   observeThumbs(list);
 }
 
@@ -154,18 +155,24 @@ function renderRow(i: Item) {
 // thumbnails: read only when the row is on screen, one at a time, and kept small
 let observer: IntersectionObserver | null = null;
 let queue = Promise.resolve();
-let thumbGen = 0; // bumped when the list is cleared, so a thumbnail still on its way is dropped
+let gen = 0; // bumped when the list is cleared, so a picture or thumbnail still on its way is dropped
+const loading = new Set<string>(); // files whose full picture is on its way
+const pictureErrors = new Map<string, string>(); // file -> why its picture cannot be shown
 
 /** Forget every picture read so far (the list was cleared). */
 export function clearPictures() {
-  thumbGen++;
+  gen++;
   ui.images.clear();
   ui.thumbs.clear();
+  loading.clear();
+  pictureErrors.clear();
 }
 function observeThumbs(list: HTMLElement) {
   if (typeof IntersectionObserver === "undefined") return;
   observer?.disconnect();
+  const g = gen;
   observer = new IntersectionObserver((entries) => {
+    if (g !== gen) return;
     for (const e of entries) {
       if (!e.isIntersecting) continue;
       const pic = e.target as HTMLElement;
@@ -173,17 +180,16 @@ function observeThumbs(list: HTMLElement) {
       const file = pic.dataset.file!;
       if (ui.thumbs.has(file)) continue;
       ui.thumbs.set(file, "");
-      const gen = thumbGen;
-      queue = queue.then(() => gen === thumbGen ? loadThumb(file, gen) : undefined).catch(() => {});
+      queue = queue.then(() => g === gen ? loadThumb(file, g) : undefined).catch(() => {});
     }
   }, { root: list, rootMargin: "200px" });
   for (const pic of list.querySelectorAll<HTMLElement>(".pic[data-file]")) if (!ui.thumbs.get(pic.dataset.file!)) observer.observe(pic);
 }
 
-async function loadThumb(file: string, gen: number) {
+async function loadThumb(file: string, g: number) {
   const full = ui.images.get(file) || await invoke<string>("read_image", { path: file });
   const small = await shrink(full, 240);
-  if (gen !== thumbGen) return;
+  if (g !== gen) return;
   ui.thumbs.set(file, small);
   for (const pic of document.querySelectorAll<HTMLElement>("#list .pic[data-file]")) {
     const img = pic.querySelector("img");
@@ -229,29 +235,37 @@ export async function renderStage() {
   ].filter(Boolean).join(" · ");
   $("page").classList.toggle("reading", item.status === "reading");
 
-  const img = $<HTMLImageElement>("r-img");
-  const cap = $("r-img-note");
-  if (!ui.images.has(item.file)) {
-    ui.images.set(item.file, "");
-    img.hidden = true; // not the previous page's picture while this one loads
-    cap.textContent = "";
-    try {
-      const src = await invoke<string>("read_image", { path: item.file });
-      if (ui.images.has(item.file)) ui.images.set(item.file, src); // the list may have been cleared meanwhile
-      for (const k of ui.images.keys()) { // keep only the last few full pictures: a run shows every page in turn
-        if (ui.images.size <= KEEP_IMAGES) break;
-        if (k !== item.file) ui.images.delete(k);
-      }
-    } catch (e) {
-      if (ui.selected === item.file) cap.textContent = `미리보기를 열 수 없습니다: ${String(e)}`;
-    }
+  showPicture(item);
+  if (ui.images.has(item.file)) return keepPicture(item.file, ui.images.get(item.file)!); // seen again: kept longest
+  if (loading.has(item.file) || pictureErrors.has(item.file)) return;
+  loading.add(item.file);
+  const g = gen;
+  try {
+    const src = await invoke<string>("read_image", { path: item.file });
+    if (g === gen) keepPicture(item.file, src);
+  } catch (e) {
+    if (g === gen) pictureErrors.set(item.file, `미리보기를 열 수 없습니다: ${String(e)}`);
+  } finally {
+    if (g === gen) loading.delete(item.file);
   }
-  if (ui.selected !== item.file) return;
+  if (ui.selected === item.file) showPicture(item);
+}
+
+/** The page's picture as far as it is known: kept, failed, or nothing yet (never another page's). */
+function showPicture(item: Item) {
+  const img = $<HTMLImageElement>("r-img");
   const src = ui.images.get(item.file) || "";
   img.hidden = !src;
   if (src && img.src !== src) img.src = src;
   img.alt = item.name;
-  if (src) cap.textContent = "";
+  $("r-img-note").textContent = pictureErrors.get(item.file) ?? "";
+}
+
+/** Keep a full picture, dropping the ones seen longest ago: a run shows every page in turn. */
+function keepPicture(file: string, src: string) {
+  ui.images.delete(file);
+  ui.images.set(file, src);
+  for (const k of ui.images.keys()) if (ui.images.size > KEEP_IMAGES) ui.images.delete(k);
 }
 
 function para(cls: string, text: string, vertical = false) {
