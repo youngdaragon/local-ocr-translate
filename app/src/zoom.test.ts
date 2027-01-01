@@ -84,3 +84,7 @@ test("a scrollbar that appears while zooming (narrower box after) is taken into 
   expect(v.x).toBeGreaterThan(0);
   expect(v.x).toBeLessThanOrEqual(12);
 });
+
+test("− at the smallest step with a bigger fit stays there, never jumps up to the fit", () => {
+  expect(stepScale(0.05, -1, 0.4)).toBe(0.05);
+});
