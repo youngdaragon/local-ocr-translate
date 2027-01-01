@@ -17,7 +17,7 @@ import {
 } from "./state";
 import { busy, ui } from "./ui";
 import { initZoom } from "./zoom-view";
-import { clearPictures, render, renderStage, startReason, trCounts } from "./view";
+import { clearPictures, pictureBroken, render, renderStage, startReason, trCounts } from "./view";
 
 // ---- theme ----
 function applyTheme() {
@@ -332,6 +332,7 @@ document.addEventListener("keydown", (e) => {
 
 onChecked(render);
 initZoom();
+$("r-img").addEventListener("error", pictureBroken);
 applyTheme();
 render();
 runCheck();

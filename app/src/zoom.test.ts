@@ -69,3 +69,18 @@ test("the scale shown as a whole percent", () => {
   expect(percent(0.3333)).toBe("33%");
   expect(percent(1)).toBe("100%");
 });
+
+describe("a picture fitted below the usual smallest scale", () => {
+  test("− and Ctrl+wheel down never zoom it in: the lower limit is the fit scale", () => {
+    expect(stepScale(0.025, -1, 0.025)).toBe(0.025);
+    expect(wheelScale(0.025, 100, 0.025)).toBe(0.025);
+    expect(stepScale(0.025, 1, 0.025)).toBe(0.05);
+  });
+});
+
+test("a scrollbar that appears while zooming (narrower box after) is taken into account", () => {
+  // after: picture 397 wide in a box 385 wide (a vertical scrollbar took 15px): it can scroll 12px sideways
+  const v = zoomAt({ scale: 0.09, x: 0, y: 0 }, { w: 3970, h: 8000 }, { w: 400, h: 400 }, 0.1, { x: 300, y: 10 }, { w: 385, h: 400 });
+  expect(v.x).toBeGreaterThan(0);
+  expect(v.x).toBeLessThanOrEqual(12);
+});
