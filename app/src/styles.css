@@ -210,7 +210,7 @@ h1, h2, h3 { margin: 0; }
 .page { margin: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; padding: 14px 20px 16px; }
 .page-name { display: flex; align-items: center; gap: 10px; min-width: 0; padding-bottom: 8px; }
 .page-name b { font-size: 15px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.page-name span { color: var(--soft); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page-name span { color: var(--soft); font-size: 13px; white-space: nowrap; flex: none; } /* the page number stays; the name gives way */
 /* a scroll box: the picture is sized by zoom-view.ts and centred with auto margins (which, unlike place-items, never
    push a bigger picture past the top or left edge) */
 .page-img { position: relative; display: flex; min-height: 0; overflow: auto; overscroll-behavior: contain; }

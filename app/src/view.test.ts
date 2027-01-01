@@ -247,3 +247,29 @@ test("moving to another page puts the picture back to fit in its box", async () 
   expect(w.ui.zoom).toMatchObject({ file: f[1], fit: true });
   expect(el("zoom-fit").getAttribute("aria-pressed")).toBe("true");
 });
+
+test("clearing the list forgets the zoom, so the same file added again opens fitted", async () => {
+  const w = await openWindow();
+  w.ui.ready = true;
+  const f = pages(1);
+  w.add(f);
+  w.render();
+  w.ui.zoom = { file: f[0], fit: false, scale: 1.25 };
+  w.ui.state = { items: [], job: w.ui.state.job };
+  w.clearPictures();
+  w.render();
+  w.add(f);
+  w.render();
+  expect(w.ui.zoom).toMatchObject({ file: f[0], fit: true });
+});
+
+test("zoom buttons do nothing before the picture is measured (it would keep a scale chosen for nothing)", async () => {
+  const w = await openWindow();
+  const { initZoom } = await import("./zoom-view");
+  initZoom();
+  w.ui.ready = true;
+  w.add(pages(1));
+  w.render();
+  el("zoom-in").click();
+  expect(w.ui.zoom.fit).toBe(true);
+});

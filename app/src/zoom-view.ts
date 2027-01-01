@@ -40,47 +40,73 @@ export function applyZoom(scroll?: { x: number; y: number }) {
   $<HTMLButtonElement>("zoom-in").disabled = s >= MAX_SCALE;
 }
 
+const measured = () => natural().w > 0; // zoom input before the picture is measured would keep a scale chosen for nothing
+const lowest = () => fitScale(natural(), boxSize()); // a fit below the smallest step is the lower limit
+const step = (dir: 1 | -1) => setScale(stepScale(shownScale(), dir, lowest()));
+
 function setScale(scale: number, at?: { x: number; y: number }) {
+  if (!measured()) return;
   const b = box();
-  const v = zoomAt({ scale: shownScale(), x: b.scrollLeft, y: b.scrollTop }, natural(), boxSize(), scale,
-    at ?? { x: b.clientWidth / 2, y: b.clientHeight / 2 });
+  const from = { scale: shownScale(), x: b.scrollLeft, y: b.scrollTop };
+  const before = boxSize();
+  const c = at ?? { x: b.clientWidth / 2, y: b.clientHeight / 2 };
   ui.zoom = { ...ui.zoom, fit: false, scale };
-  applyZoom(v);
+  applyZoom(); // size first: a scrollbar may come or go and change the box
+  applyZoom(zoomAt(from, natural(), before, scale, c, boxSize()));
+  if (drag) drag = { ...drag, x: drag.lastX, y: drag.lastY, left: b.scrollLeft, top: b.scrollTop }; // zoomed mid-drag: go on from here
 }
 
+// a drag in progress: where it started (pointer and scroll) and where the pointer is now
+let drag: { id: number; x: number; y: number; left: number; top: number; lastX: number; lastY: number } | null = null;
+
 function fit() {
+  if (!measured()) return;
   ui.zoom = { ...ui.zoom, fit: true };
   applyZoom({ x: 0, y: 0 });
 }
 
+/** The list was cleared: the same file added again starts fitted. */
+export function forgetZoom() {
+  ui.zoom = { file: "", fit: true, scale: 1 };
+}
+
 export function initZoom() {
-  $("zoom-out").addEventListener("click", () => setScale(stepScale(shownScale(), -1)));
-  $("zoom-in").addEventListener("click", () => setScale(stepScale(shownScale(), 1)));
+  $("zoom-out").addEventListener("click", () => step(-1));
+  $("zoom-in").addEventListener("click", () => step(1));
   $("zoom-fit").addEventListener("click", fit);
   $("zoom-100").addEventListener("click", () => setScale(1));
   img().addEventListener("load", () => applyZoom());
-  if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => ui.zoom.fit && applyZoom()).observe(box());
+  // a fitted picture follows the box, and a zoomed one may start or stop overflowing it (drag on or off); on the next
+  // frame, only when the box really changed size (resizing inside the observer's own callback makes it report a loop)
+  let seen = "";
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => requestAnimationFrame(() => {
+    const size = `${box().clientWidth}x${box().clientHeight}`;
+    if (size === seen) return;
+    seen = size;
+    applyZoom();
+  })).observe(box());
 
   // Ctrl+wheel zooms at the cursor; a plain wheel scrolls as usual
   box().addEventListener("wheel", (e) => {
     if (!e.ctrlKey) return;
     e.preventDefault();
     const r = box().getBoundingClientRect();
-    setScale(wheelScale(shownScale(), e.deltaY * (e.deltaMode === 1 ? 33 : 1)), { x: e.clientX - r.left, y: e.clientY - r.top });
+    setScale(wheelScale(shownScale(), e.deltaY * (e.deltaMode === 1 ? 33 : 1), lowest()), { x: e.clientX - r.left, y: e.clientY - r.top });
   }, { passive: false });
 
-  // drag to move a picture bigger than the box
-  let drag: { id: number; x: number; y: number; left: number; top: number } | null = null;
+  // drag to move a picture bigger than the box (measured from where it started: scroll positions are whole pixels)
   box().addEventListener("pointerdown", (e) => {
     const b = box();
     if (e.button !== 0 || !b.classList.contains("pannable")) return;
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: b.scrollLeft, top: b.scrollTop };
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, left: b.scrollLeft, top: b.scrollTop, lastX: e.clientX, lastY: e.clientY };
     b.setPointerCapture(e.pointerId);
     b.classList.add("panning");
     e.preventDefault();
   });
   box().addEventListener("pointermove", (e) => {
     if (!drag || e.pointerId !== drag.id) return;
+    drag.lastX = e.clientX;
+    drag.lastY = e.clientY;
     box().scrollLeft = drag.left - (e.clientX - drag.x);
     box().scrollTop = drag.top - (e.clientY - drag.y);
   });
@@ -91,13 +117,14 @@ export function initZoom() {
   };
   box().addEventListener("pointerup", end);
   box().addEventListener("pointercancel", end);
+  box().addEventListener("lostpointercapture", end);
 
-  // keys: + and − step, 0 fits (not while typing, nor with the sheet open)
+  // keys: + and − step, 0 fits (plain keys only; not while typing, nor with the translation menu or the sheet open)
   document.addEventListener("keydown", (e) => {
-    if (e.altKey || e.metaKey || $("page").hidden || !$("sheet").hidden) return;
-    if ((e.target as HTMLElement).closest("input, select, textarea")) return;
-    if (e.key === "+" || e.key === "=") setScale(stepScale(shownScale(), 1));
-    else if (e.key === "-" || e.key === "_") setScale(stepScale(shownScale(), -1));
+    if (e.altKey || e.metaKey || e.ctrlKey || $("page").hidden || !$("sheet").hidden || !$("tr-menu").hidden) return;
+    if ((e.target as HTMLElement).closest("input, select, textarea, .menu")) return;
+    if (e.key === "+" || e.key === "=") step(1);
+    else if (e.key === "-" || e.key === "_") step(-1);
     else if (e.key === "0") fit();
     else return;
     e.preventDefault();

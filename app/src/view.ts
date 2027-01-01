@@ -10,7 +10,7 @@ import {
   translationLabel, type Item, type Status,
 } from "./state";
 import { busy, ui } from "./ui";
-import { applyZoom, zoomForPage } from "./zoom-view";
+import { applyZoom, forgetZoom, zoomForPage } from "./zoom-view";
 
 export function trCounts() {
   const n = new Map<string, number>();
@@ -167,6 +167,15 @@ export function clearPictures() {
   ui.thumbs.clear();
   loading.clear();
   pictureErrors.clear();
+  forgetZoom();
+}
+
+/** The picture arrived but cannot be drawn (a damaged file): say so instead of an empty box. */
+export function pictureBroken() {
+  const item = ui.state.items.find((i) => i.file === ui.selected);
+  if (!item || !ui.images.get(item.file)) return;
+  pictureErrors.set(item.file, "미리보기를 열 수 없습니다: 그림 파일을 읽지 못했습니다");
+  showPicture(item);
 }
 function observeThumbs(list: HTMLElement) {
   if (typeof IntersectionObserver === "undefined") return;
