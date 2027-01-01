@@ -36,16 +36,21 @@ export function applyZoom(scroll?: { x: number; y: number }) {
   $("zoom-pct").textContent = n.w ? percent(s) : "";
   $("zoom-fit").setAttribute("aria-pressed", String(ui.zoom.fit));
   $("zoom-100").setAttribute("aria-pressed", String(!ui.zoom.fit && ui.zoom.scale === 1));
-  $<HTMLButtonElement>("zoom-out").disabled = s <= MIN_SCALE;
+  $<HTMLButtonElement>("zoom-out").disabled = s <= lowest() + 1e-6;
   $<HTMLButtonElement>("zoom-in").disabled = s >= MAX_SCALE;
 }
 
-const measured = () => natural().w > 0; // zoom input before the picture is measured would keep a scale chosen for nothing
-const lowest = () => fitScale(natural(), boxSize()); // a fit below the smallest step is the lower limit
+// zoom input before this page's picture is shown and measured would keep a scale chosen for nothing (the hidden <img>
+// may still hold the previous page's picture while this one loads)
+const measured = () => !img().hidden && natural().w > 0;
+const fullBox = () => { const r = box().getBoundingClientRect(); return { w: Math.floor(r.width), h: Math.floor(r.height) }; };
+const lowest = () => Math.min(MIN_SCALE, fitScale(natural(), fullBox())); // the fit (box without scrollbars) if below 5%
 const step = (dir: 1 | -1) => setScale(stepScale(shownScale(), dir, lowest()));
 
 function setScale(scale: number, at?: { x: number; y: number }) {
   if (!measured()) return;
+  const f = fitScale(natural(), fullBox());
+  if (f < MIN_SCALE && scale <= f + 1e-6) return fit(); // down to a fit below 5% (the lower limit): fitted, so it follows the box
   const b = box();
   const from = { scale: shownScale(), x: b.scrollLeft, y: b.scrollTop };
   const before = boxSize();

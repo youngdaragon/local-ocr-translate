@@ -18,7 +18,7 @@ export function fitScale(img: Size, box: Size) {
 /** The next step up (dir 1) or down (-1) from any scale. `min`: a fit below the smallest step is the lower limit. */
 export function stepScale(s: number, dir: 1 | -1, min = MIN_SCALE) {
   const next = dir > 0 ? STEPS.find((x) => x > s + 1e-6) : [...STEPS].reverse().find((x) => x < s - 1e-6);
-  return clamp(next ?? (dir > 0 ? MAX_SCALE : min), min);
+  return clamp(next ?? (dir > 0 ? MAX_SCALE : Math.min(min, MIN_SCALE)), min);
 }
 
 /** Ctrl+wheel: smooth, so a touchpad and a wheel both feel right; up zooms in. */

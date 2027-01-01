@@ -170,12 +170,15 @@ export function clearPictures() {
   forgetZoom();
 }
 
-/** The picture arrived but cannot be drawn (a damaged file): say so instead of an empty box. */
+/** The picture arrived but cannot be drawn (a damaged file): say so instead of an empty box. Kept for the file whose
+ * picture failed, which may no longer be the page shown when the error arrives. */
 export function pictureBroken() {
+  const src = $<HTMLImageElement>("r-img").getAttribute("src");
+  const file = [...ui.images].find(([, s]) => s && s === src)?.[0];
+  if (!file) return;
+  pictureErrors.set(file, "미리보기를 열 수 없습니다: 그림 파일을 읽지 못했습니다");
   const item = ui.state.items.find((i) => i.file === ui.selected);
-  if (!item || !ui.images.get(item.file)) return;
-  pictureErrors.set(item.file, "미리보기를 열 수 없습니다: 그림 파일을 읽지 못했습니다");
-  showPicture(item);
+  if (item?.file === file) showPicture(item);
 }
 function observeThumbs(list: HTMLElement) {
   if (typeof IntersectionObserver === "undefined") return;
