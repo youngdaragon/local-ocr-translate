@@ -8,7 +8,10 @@ const box = () => $("page-img");
 const img = () => $<HTMLImageElement>("r-img");
 const natural = () => ({ w: img().naturalWidth, h: img().naturalHeight });
 const boxSize = () => ({ w: box().clientWidth, h: box().clientHeight });
-const shownScale = () => (ui.zoom.fit ? fitScale(natural(), boxSize()) : ui.zoom.scale);
+// the box as a fitted picture sees it: without scrollbars, in whole pixels (one measure for the fit and the lower limit)
+const fullBox = () => { const r = box().getBoundingClientRect(); return { w: Math.floor(r.width), h: Math.floor(r.height) }; };
+const fitted = () => fitScale(natural(), fullBox());
+const shownScale = () => (ui.zoom.fit ? fitted() : ui.zoom.scale);
 
 /** Called whenever a page is drawn: another page starts fitted in the box. */
 export function zoomForPage(file: string) {
@@ -42,14 +45,14 @@ export function applyZoom(scroll?: { x: number; y: number }) {
 
 // zoom input before this page's picture is shown and measured would keep a scale chosen for nothing (the hidden <img>
 // may still hold the previous page's picture while this one loads)
-const measured = () => !img().hidden && natural().w > 0;
-const fullBox = () => { const r = box().getBoundingClientRect(); return { w: Math.floor(r.width), h: Math.floor(r.height) }; };
-const lowest = () => Math.min(MIN_SCALE, fitScale(natural(), fullBox())); // the fit (box without scrollbars) if below 5%
+// (naturalWidth keeps the old picture's width until the new one has loaded, hence complete)
+const measured = () => !img().hidden && img().complete && natural().w > 0;
+const lowest = () => Math.min(MIN_SCALE, fitted()); // the fit, if below 5%
 const step = (dir: 1 | -1) => setScale(stepScale(shownScale(), dir, lowest()));
 
 function setScale(scale: number, at?: { x: number; y: number }) {
   if (!measured()) return;
-  const f = fitScale(natural(), fullBox());
+  const f = fitted();
   if (f < MIN_SCALE && scale <= f + 1e-6) return fit(); // down to a fit below 5% (the lower limit): fitted, so it follows the box
   const b = box();
   const from = { scale: shownScale(), x: b.scrollLeft, y: b.scrollTop };

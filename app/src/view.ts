@@ -173,8 +173,7 @@ export function clearPictures() {
 /** The picture arrived but cannot be drawn (a damaged file): say so instead of an empty box. Kept for the file whose
  * picture failed, which may no longer be the page shown when the error arrives. */
 export function pictureBroken() {
-  const src = $<HTMLImageElement>("r-img").getAttribute("src");
-  const file = [...ui.images].find(([, s]) => s && s === src)?.[0];
+  const file = $<HTMLImageElement>("r-img").dataset.file; // the page the picture was given for
   if (!file) return;
   pictureErrors.set(file, "미리보기를 열 수 없습니다: 그림 파일을 읽지 못했습니다");
   const item = ui.state.items.find((i) => i.file === ui.selected);
@@ -271,6 +270,7 @@ function showPicture(item: Item) {
   const src = ui.images.get(item.file) || "";
   img.hidden = !src;
   if (src && img.src !== src) {
+    img.dataset.file = item.file;
     img.src = src;
     applyZoom(); // the new picture is measured when it loads
   }
