@@ -83,8 +83,8 @@ Ollama 자체의 통신은 앱이 막지 못합니다. 클라우드 기능을 �
 | 파일 | 하는 일 |
 |---|---|
 | `src/main.ts` | 단추·입력·엔진 이벤트 연결 |
-| `src/view.ts`, `check-view.ts`, `model-view.ts` | 목록·이미지·대역 글·상태줄, 준비 상태(시트와 준비 화면), 모델 고르기 |
-| `src/state.ts`, `check.ts`, `models.ts`, `screen.ts` | 화면 없이 시험하는 상태 계산, 점검 항목, 모델 목록과 경고, 번역 선택·시작 막기·화면 고르기 |
+| `src/view.ts`, `check-view.ts`, `model-view.ts`, `zoom-view.ts` | 목록·이미지·대역 글·상태줄, 준비 상태(시트와 준비 화면), 모델 고르기, 큰 그림 확대·끌기 |
+| `src/state.ts`, `check.ts`, `models.ts`, `screen.ts`, `zoom.ts` | 화면 없이 시험하는 상태 계산, 점검 항목, 모델 목록과 경고, 번역 선택·시작 막기·화면 고르기, 확대 비율 계산 |
 | `src/ui.ts`, `prefs.ts`, `dom.ts` | 지금 화면 상태, 저장된 설정, 작은 도우미 |
 | `src-tauri/src/lib.rs` | 창 만들기, 점검 명령, 닫기 처리 |
 | `src-tauri/src/job.rs`, `engine.rs` | 작업 시작·중단, 엔진 프로세스와 명령 인자 |

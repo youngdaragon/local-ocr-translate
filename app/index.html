@@ -26,7 +26,7 @@
       </div>
       <div class="opt menu-wrap">
         <button id="tr-button" class="pick" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="tr-menu">
-          <small>번역</small><b id="tr-current"></b>
+          <span class="pick-text"><small>번역</small> <b id="tr-current"></b></span><i class="caret" aria-hidden="true"></i>
         </button>
         <div id="tr-menu" class="menu" hidden>
           <p class="menu-title">읽은 글을 한국어로</p>
@@ -84,8 +84,17 @@
         </div>
         <!-- one page -->
         <figure id="page" class="page" hidden>
-          <figcaption class="page-name"><b id="r-name"></b><span id="r-meta"></span></figcaption>
-          <div class="page-img" id="page-img"><img id="r-img" alt="" /></div>
+          <figcaption class="page-name">
+            <b id="r-name"></b><span id="r-meta"></span>
+            <div class="zoom" role="group" aria-label="확대·축소 (Ctrl+휠, +, −, 0)">
+              <button id="zoom-out" class="zbtn" type="button" aria-label="축소" title="축소 (−)">−</button>
+              <output id="zoom-pct" class="zoom-pct" aria-live="polite"></output>
+              <button id="zoom-in" class="zbtn" type="button" aria-label="확대" title="확대 (+)">+</button>
+              <button id="zoom-fit" class="zbtn wide" type="button" aria-pressed="true" title="칸에 맞추기 (0)">맞춤</button>
+              <button id="zoom-100" class="zbtn wide" type="button" aria-pressed="false" title="실제 크기">100%</button>
+            </div>
+          </figcaption>
+          <div class="page-img" id="page-img"><img id="r-img" alt="" draggable="false" /></div>
           <p class="page-note" id="r-img-note"></p>
         </figure>
       </section>
