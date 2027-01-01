@@ -16,6 +16,7 @@ import {
   startTranslate, type EngineEvent,
 } from "./state";
 import { busy, ui } from "./ui";
+import { initZoom } from "./zoom-view";
 import { clearPictures, render, renderStage, startReason, trCounts } from "./view";
 
 // ---- theme ----
@@ -330,6 +331,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 onChecked(render);
+initZoom();
 applyTheme();
 render();
 runCheck();

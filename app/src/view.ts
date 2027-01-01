@@ -10,6 +10,7 @@ import {
   translationLabel, type Item, type Status,
 } from "./state";
 import { busy, ui } from "./ui";
+import { applyZoom, zoomForPage } from "./zoom-view";
 
 export function trCounts() {
   const n = new Map<string, number>();
@@ -234,6 +235,7 @@ export async function renderStage() {
     `${ui.state.items.indexOf(item) + 1} / ${ui.state.items.length}`,
   ].filter(Boolean).join(" · ");
   $("page").classList.toggle("reading", item.status === "reading");
+  zoomForPage(item.file);
 
   showPicture(item);
   if (ui.images.has(item.file)) return keepPicture(item.file, ui.images.get(item.file)!); // seen again: kept longest
@@ -256,7 +258,10 @@ function showPicture(item: Item) {
   const img = $<HTMLImageElement>("r-img");
   const src = ui.images.get(item.file) || "";
   img.hidden = !src;
-  if (src && img.src !== src) img.src = src;
+  if (src && img.src !== src) {
+    img.src = src;
+    applyZoom(); // the new picture is measured when it loads
+  }
   img.alt = item.name;
   $("r-img-note").textContent = pictureErrors.get(item.file) ?? "";
 }

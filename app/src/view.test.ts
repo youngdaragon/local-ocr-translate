@@ -233,3 +233,17 @@ test("after a run refused for not being ready, the current reason shows, not the
   w.render();
   expect(el("progress-text").textContent).toContain("가로 글 읽기");
 });
+
+test("moving to another page puts the picture back to fit in its box", async () => {
+  const w = await openWindow();
+  w.ui.ready = true;
+  const f = pages(2);
+  w.add(f);
+  w.render();
+  w.ui.zoom = { file: f[0], fit: false, scale: 2 };
+  w.render();
+  expect(w.ui.zoom.fit).toBe(false);
+  show(w, f[1]);
+  expect(w.ui.zoom).toMatchObject({ file: f[1], fit: true });
+  expect(el("zoom-fit").getAttribute("aria-pressed")).toBe("true");
+});
